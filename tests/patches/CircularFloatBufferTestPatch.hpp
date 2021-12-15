@@ -9,6 +9,8 @@ public:
       TEST("Default ctor");
       CircularFloatBuffer empty;
       CHECK_EQUAL(empty.getSize(), 0);
+      CHECK(empty.isEmpty());
+      CHECK(!empty.isFull());
       CHECK(empty.getReadHead() == NULL);
       CHECK(empty.getWriteHead() == NULL);
     }
