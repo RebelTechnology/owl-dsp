@@ -1,4 +1,4 @@
-# OpenWare DSP
+# OWL DSP
 
 **A C++ audio DSP library for microcontrollers, and everywhere else.**
 
@@ -20,8 +20,8 @@ the library behind the [OWL](https://www.rebeltech.org) patches, extracted from
 
 ## Building
 
-    make                # build/native/libopenware-dsp.a, with the host's C and C++ compilers
-    make TARGET=web     # build/web/libopenware-dsp.a, with emscripten
+    make                # build/native/libowl-dsp.a, with the host's C and C++ compilers
+    make TARGET=web     # build/web/libowl-dsp.a, with emscripten
 
 Include `src/` (and `third_party/` for the native FFT). The Cortex-M build is still done by OwlProgram, which provides
 CMSIS-DSP and the device's allocator (`STATUS.md`).

@@ -1,6 +1,6 @@
-# openware-dsp: build the library for the host (native) or with emscripten (web).
-#   make              build/native/libopenware-dsp.a
-#   make TARGET=web   build/web/libopenware-dsp.a (emcc)
+# owl-dsp: build the library for the host (native) or with emscripten (web).
+#   make              build/native/libowl-dsp.a
+#   make TARGET=web   build/web/libowl-dsp.a (emcc)
 # The Cortex-M build (CMSIS-DSP, the host's allocator) is still done by OwlProgram.
 TARGET   ?= native
 BUILD    ?= build/$(TARGET)
@@ -19,7 +19,7 @@ OBJS = $(addprefix $(BUILD)/,$(notdir $(CPP_SRC:.cpp=.o) $(C_SRC:.c=.o)))
 vpath %.cpp $(sort $(dir $(CPP_SRC)))
 vpath %.c $(sort $(dir $(C_SRC)))
 
-$(BUILD)/libopenware-dsp.a: $(OBJS)
+$(BUILD)/libowl-dsp.a: $(OBJS)
 	$(AR) rcs $@ $^
 
 $(BUILD)/%.o: %.cpp | $(BUILD)
