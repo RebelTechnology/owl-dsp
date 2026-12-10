@@ -1,9 +1,10 @@
 #include "ShortFastFourierTransform.h"
 #include "message.h"
-#include "ProgramVector.h"
-#include "ServiceCall.h"
 
 #ifdef ARM_CORTEX
+// the OWL firmware initialises the CMSIS FFT tables (a service call): the host provides these headers
+#include "ProgramVector.h"
+#include "ServiceCall.h"
 ShortFastFourierTransform::ShortFastFourierTransform(){}
 
 ShortFastFourierTransform::ShortFastFourierTransform(int len){
