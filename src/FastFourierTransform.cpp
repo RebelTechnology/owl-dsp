@@ -5,7 +5,7 @@
 // the OWL firmware initialises the CMSIS FFT tables (a service call): the host provides these headers
 #include "ProgramVector.h"
 #include "ServiceCall.h"
-FastFourierTransform::FastFourierTransform(){}
+FastFourierTransform::FastFourierTransform() : instance() {}
 
 FastFourierTransform::FastFourierTransform(size_t len){
   init(len);
@@ -40,7 +40,7 @@ size_t FastFourierTransform::getSize(){
 
 #else /* ARM_CORTEX */
 
-FastFourierTransform::FastFourierTransform(){}
+FastFourierTransform::FastFourierTransform() : cfgfft(NULL), cfgifft(NULL) {}
 
 FastFourierTransform::FastFourierTransform(size_t aSize){
   init(aSize);
