@@ -17,6 +17,9 @@
 #include <cmath>
 #include <algorithm>
 #endif
+#ifdef ARM_CORTEX
+#include "arm_math.h" /* CMSIS-DSP, the array maths and FFTs on Cortex-M */
+#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
