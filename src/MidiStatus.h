@@ -82,15 +82,6 @@ enum UsbMidi {
   USB_COMMAND_SINGLE_BYTE	  = 0x0F
 };
 
-enum OwlProtocol {
-  OWL_COMMAND_DISCOVER            = 0xa0,
-  OWL_COMMAND_PARAMETER           = 0xb0,
-  OWL_COMMAND_COMMAND             = 0xc0,
-  OWL_COMMAND_MESSAGE             = 0xd0,
-  OWL_COMMAND_DATA                = 0xe0,
-  OWL_COMMAND_RESET               = 0xf0,
-};
-
 enum MidiRPN {
   MIDI_RPN_PITCH_BEND_RANGE       = 0x0000, // GM1
   MIDI_RPN_FINE_TUNING            = 0x0001, // GM1

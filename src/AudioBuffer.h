@@ -3,6 +3,11 @@
 
 #include "FloatArray.h"
 
+enum PatchChannelId {
+  LEFT_CHANNEL = 0,
+  RIGHT_CHANNEL = 1
+};
+
 class AudioBuffer {
 public:
   virtual ~AudioBuffer();
