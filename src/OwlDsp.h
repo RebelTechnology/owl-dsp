@@ -1,5 +1,6 @@
-#ifndef __OpenWareLibrary_h__
-#define __OpenWareLibrary_h__
+/* OWL DSP: every header of the library. OwlProgram's OpenWareLibrary.h includes this and its patch API. */
+#ifndef __OwlDsp_h__
+#define __OwlDsp_h__
 
 #include "AbstractSynth.h"
 #include "AdsrEnvelope.h"
@@ -66,4 +67,4 @@
 #include "WavetableOscillator.h"
 #include "Window.h"
 
-#endif	/* __OpenWareLibrary_h__ */
+#endif	/* __OwlDsp_h__ */
