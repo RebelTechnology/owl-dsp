@@ -97,10 +97,10 @@ public:
   void morph(float value){
     if(osc_count == 0)
       return;
-    value = clamp(value, 0.0f, 1.0f) * (osc_count - 1);
-    size_t idx = osc_count > 1 ? min((size_t)value, osc_count - 2) : 0;
+    value = std::clamp(value, 0.0f, 1.0f) * (osc_count - 1);
+    size_t idx = osc_count > 1 ? std::min((size_t)value, osc_count - 2) : 0;
     Oscillator* newlo = osc[idx];
-    Oscillator* newhi = osc[min(idx + 1, osc_count - 1)];
+    Oscillator* newhi = osc[std::min(idx + 1, osc_count - 1)];
     if(!newlo || !newhi)
       return;
     xf = value - idx;

@@ -2,7 +2,7 @@
 #define __SmoothValue_h__
 
 #include "SimpleValue.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "message.h"
 
 /**
@@ -83,7 +83,7 @@ public:
   StiffValue(T delta, T init) : Value(init), delta(delta) {}
   StiffValue(const StiffValue<T, Value>& other) : Value(other), delta(other.delta) {}
   void update(T newValue){
-    if(abs(Value::get() - newValue) > delta)
+    if(std::abs(Value::get() - newValue) > delta)
       Value::update(newValue);
   }
   StiffValue<T, Value>& operator=(const T& other){

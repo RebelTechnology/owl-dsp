@@ -2,7 +2,7 @@
 #define __IntArray_h__
 
 #include <stdint.h>
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "SimpleArray.h"
 #include "FloatArray.h"
 #include <limits.h>

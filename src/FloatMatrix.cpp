@@ -1,5 +1,5 @@
 #include "FloatMatrix.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "message.h"
 #include <cstring>
 

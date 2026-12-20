@@ -64,7 +64,7 @@ public:
       return 1;
     }
     // otherwise keep filling the input buffer TODO: could multiply by the window while copying
-    size_t samplesToCopy=min(input.getSize(),timeDomain.getSize()-writePointer);
+    size_t samplesToCopy=std::min(input.getSize(),timeDomain.getSize()-writePointer);
     timeDomain.insert(input, 0, writePointer, samplesToCopy);
     writePointer+=samplesToCopy;
     if(writePointer==fft.getSize()){ // if it is full, reset pointer and do fft 
@@ -96,9 +96,9 @@ public:
     //note that we are working on the values in Bel (10*dB).
     //Using the logarithmic scale gives better accuracy of the peak estimate
     //in this application
-    float alpha=log10(magnitudesSub[maxIndex-1]);
-    float beta=log10(magnitudesSub[maxIndex]);
-    float gamma=log10(magnitudesSub[maxIndex+1]);
+    float alpha=log10f(magnitudesSub[maxIndex-1]);
+    float beta=log10f(magnitudesSub[maxIndex]);
+    float gamma=log10f(magnitudesSub[maxIndex+1]);
     float p=0.5f*(alpha-gamma)/(alpha-2*beta+gamma);
     // ASSERT(p>=-0.5 && p<=0.5, "Wrong range for p"); 
     int bin=maxIndex+minBin;

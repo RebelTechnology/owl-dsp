@@ -1,7 +1,7 @@
 #ifndef __WINDOW_H__
 #define __WINDOW_H__
 
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "SignalProcessor.h"
 #include "FloatArray.h"
 

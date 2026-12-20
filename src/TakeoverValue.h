@@ -2,7 +2,7 @@
 #define __TakeoverValue_h__
 
 #include "SimpleValue.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 
 /**
  * TakeoverValue allows parameters to implement Takeover logic.
@@ -33,7 +33,7 @@ public:
     return locked;
   }
   void update(T x){
-    if(locked && abs(Value::get() - x) <= threshold)
+    if(locked && std::abs(Value::get() - x) <= threshold)
       locked = false;
     if(!locked)
       Value::update(x);

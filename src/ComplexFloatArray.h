@@ -2,7 +2,7 @@
 #define __ComplexFloatArray_h__
 
 #include "FloatArray.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 
 /**
 * A structure defining a floating point complex number as two members of type float.

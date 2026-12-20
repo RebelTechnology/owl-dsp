@@ -51,7 +51,7 @@ public:
     x += incr;
     if(x > N)
       x -= 2*N;
-    return clamp(gain*(y-offset), -1.0f, 1.0f);
+    return std::clamp(gain*(y-offset), -1.0f, 1.0f);
   }
   float generate(float fm){
     // modulate coefficient 'a' instead of rate
@@ -59,7 +59,7 @@ public:
     x += incr;
     if(x > N)
       x -= 2*N;
-    return clamp(gain*(y-offset), -1.0f, 1.0f);
+    return std::clamp(gain*(y-offset), -1.0f, 1.0f);
   }
   using SignalGenerator::generate;
   static AgnesiOscillator* create(float sr, float a=0.5, float N=5){

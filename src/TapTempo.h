@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "basicmaths.h"
+#include "owlmath.h"
 
 class TapTempo {
 protected:
@@ -143,8 +143,8 @@ public:
   void adjustSpeed(float s){
     s = scale(s);
     float mul = 1 + (speed - s)*range;
-    int32_t updated = clamp((size_t)(samples*mul), min_limit, max_limit);
-    if(abs((int32_t)samples - updated) > 16){
+    int32_t updated = std::clamp((size_t)(samples*mul), min_limit, max_limit);
+    if(std::abs((int32_t)samples - updated) > 16){
       samples = updated;
       speed = s;
     }

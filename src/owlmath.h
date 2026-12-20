@@ -7,11 +7,16 @@
  * and rand / srand with the fast versions, linked ahead of the C library (owl-dsp.mk, OWLMATH=yes, the default),
  * so every call to them resolves there. This header also gives them inline definitions, so that a call compiled with
  * it inlines (GNU inline semantics: no out-of-line copy is emitted here; a call that is not inlined goes to
- * owlmath.c's). The double-precision functions are the C library's: basicmaths.h maps their names to the fast float
- * versions with macros. */
+ * owlmath.c's). The double-precision functions are the C library's: OwlProgram's basicmaths.h maps their names to the
+ * fast float versions with macros, for the patches; the library calls the float functions. */
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <math.h>
+#ifdef __cplusplus
+#include <cmath>
+#include <algorithm>
+#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -74,6 +79,11 @@ extern "C" {
 
 #ifdef __cplusplus
 }
+#endif
+
+#if defined(__APPLE__) && !defined(exp10f)
+/* macOS libm provides exp10 and exp10f only as __exp10 and __exp10f */
+static inline float exp10f(float x){ return __exp10f(x); }
 #endif
 
 #endif /* __owlmath_h__ */

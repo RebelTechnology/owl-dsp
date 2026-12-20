@@ -2,7 +2,7 @@
 #define __FloatMatrix_h__
 
 #include <cstddef>
-#include "basicmaths.h"
+#include "owlmath.h"
 
 /**
  * This class contains useful methods for manipulating NxN dimensioned matrices of floats.

@@ -286,7 +286,7 @@ public:
     AbstractStateVariableFilter(sr), mChannels(channels), mState(state) {}
 
   void process(AudioBuffer &input, AudioBuffer &output){
-    size_t len = min((int)mChannels, min(input.getChannels(), output.getChannels()));
+    size_t len = std::min((int)mChannels, std::min(input.getChannels(), output.getChannels()));
     float* state = mState;
     for(size_t ch=0; ch<len; ++ch){
       FloatArray in = input.getSamples(ch);

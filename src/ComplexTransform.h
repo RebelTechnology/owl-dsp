@@ -1,7 +1,7 @@
 #ifndef __COMPLEX_TRANSFORM_H__
 #define __COMPLEX_TRANSFORM_H__
 
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "SignalProcessor.h"
 #include "FloatMatrix.h"
 
@@ -78,8 +78,8 @@ public:
     void rotate(float angle) {
         FloatMatrix matrix =
             static_cast<AbstractMatrix<matrix_order>*>(this)->getMatrix();
-        matrix[0][0] = cos(angle);
-        matrix[1][0] = sin(angle);
+        matrix[0][0] = cosf(angle);
+        matrix[1][0] = sinf(angle);
     }
     void rotate(ComplexFloat angle) {
         FloatMatrix matrix =
@@ -100,8 +100,8 @@ public:
     void reflect(float angle) {
         FloatMatrix matrix =
             static_cast<AbstractMatrix<matrix_order>*>(this)->getMatrix();
-        matrix[0][0] = cos(angle * 2);
-        matrix[0][1] = sin(angle * 2);
+        matrix[0][0] = cosf(angle * 2);
+        matrix[0][1] = sinf(angle * 2);
     }
 };
 

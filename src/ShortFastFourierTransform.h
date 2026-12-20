@@ -1,7 +1,7 @@
 #ifndef __ShortFastFourierTransform_h__
 #define __ShortFastFourierTransform_h__
 
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "ShortArray.h"
 #include "ComplexShortArray.h"
 

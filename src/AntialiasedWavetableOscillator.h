@@ -214,7 +214,7 @@ private:
   }
 
   static inline float fadeAt(const Band& c, float v){
-    return clamp(rawFade(c, v), 0.0f, 1.0f);
+    return std::clamp(rawFade(c, v), 0.0f, 1.0f);
   }
 
   void forget(){

@@ -106,7 +106,7 @@ public:
       size_t steps = len - done;
       float room = rate > 0 ? (size - pos) / rate : rate < 0 ? pos / -rate : steps;
       if(room < steps)
-        steps = max((size_t)room, (size_t)1);
+        steps = std::max((size_t)room, (size_t)1);
       float p = pos;
       const float r = rate;
       for(size_t i=0; i<steps; ++i){
@@ -122,7 +122,7 @@ public:
   }
   size_t findZeroCrossing(size_t index) {
     size_t len = buffer.getSize()-1;
-    size_t i = min(index, len);
+    size_t i = std::min(index, len);
     if (buffer[i] > 0)
       while (i < len && buffer[i] > 0)
 	i++;
@@ -151,9 +151,9 @@ public:
 template<>
 inline float SampleOscillator<LINEAR_INTERPOLATION>::interpolate(float index, FloatArray data) {
   size_t last = data.getSize() - 1;
-  size_t idx = min((size_t)index, last);
+  size_t idx = std::min((size_t)index, last);
   float low = data[idx];
-  float high = data[min(idx + 1, last)];
+  float high = data[std::min(idx + 1, last)];
   float frac = index - idx;
   return Interpolator::linear(low, high, frac);
 }
@@ -161,8 +161,8 @@ inline float SampleOscillator<LINEAR_INTERPOLATION>::interpolate(float index, Fl
 template<>
 inline float SampleOscillator<COSINE_INTERPOLATION>::interpolate(float index, FloatArray data) {
   size_t last = data.getSize() - 1;
-  size_t idx = min((size_t)index, last);
-  return Interpolator::cosine(data[idx], data[min(idx + 1, last)], index - idx);
+  size_t idx = std::min((size_t)index, last);
+  return Interpolator::cosine(data[idx], data[std::min(idx + 1, last)], index - idx);
 }
 
 typedef SampleOscillator<LINEAR_INTERPOLATION> LinearSampleOscillator;

@@ -2,7 +2,7 @@
 #define _Interpolator_h_
 
 #include <stdint.h>
-#include "basicmaths.h"
+#include "owlmath.h"
 
 class Interpolator {
 public:

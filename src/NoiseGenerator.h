@@ -2,7 +2,7 @@
 #define NOISE_GENERATOR_HPP
 
 #include <stdint.h>
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "SignalGenerator.h"
 
 class WhiteNoiseGenerator : public SignalGenerator {

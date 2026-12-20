@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "basicmaths.h"
+#include "owlmath.h"
 
 /**
  * Type of the delta table of a FractionalCircularBuffer<T>: the difference of
@@ -102,7 +102,7 @@ public:
   }
   
   bool isEmpty() const {
-    return abs(writepos-readpos) < 1;
+    return std::abs(writepos-readpos) < 1;
   }
 
   void write(T value){

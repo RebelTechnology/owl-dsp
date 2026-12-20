@@ -1,12 +1,12 @@
 #include "PolyBlepOscillator.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 
 // The stmlib phase only wraps upwards, and needs less than one cycle per sample.
 static constexpr float MIN_NFREQ = 0.0f;
 static constexpr float MAX_NFREQ = 0.5f;
 
 static inline float clampFrequency(float nfreq){
-  return clamp(nfreq, MIN_NFREQ, MAX_NFREQ);
+  return std::clamp(nfreq, MIN_NFREQ, MAX_NFREQ);
 }
 
 PolyBlepOscillator::PolyBlepOscillator(float sr):

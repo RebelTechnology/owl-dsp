@@ -14,7 +14,7 @@ private:
 public:  
   EnvelopeFollower(float lambda = 0.995): lambda(lambda), y(0) {}
   float process(float x){
-    y = y*lambda + abs(x)*(1.0f - lambda);
+    y = y*lambda + std::abs(x)*(1.0f - lambda);
     return y;
   }
   void process(FloatArray in, FloatArray out){
@@ -24,7 +24,7 @@ public:
     const float lambda = this->lambda;
     float y = this->y;
     while(len--){
-      y = y*lambda + abs(*input++)*(1.0f - lambda);
+      y = y*lambda + std::abs(*input++)*(1.0f - lambda);
       *output++ = y;
     }
     this->y = y;

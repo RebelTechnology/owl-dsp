@@ -1,7 +1,7 @@
 #ifndef __VelocityCurve_h__
 #define __VelocityCurve_h__
 
-#include "basicmaths.h"
+#include "owlmath.h"
 
 /**
  * General MIDI DLS Level 1 Specification:

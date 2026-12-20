@@ -33,7 +33,7 @@ public:
     // A above 1 makes the pole (1 - A) negative: the gain rises towards
     // Nyquist, and A > 2 (f > fs/pi) is unstable. Above fs/(2*pi) the output
     // is the polyblep square itself.
-    float lambda = min(incr*2*float(M_PI), 1.0f);
+    float lambda = std::min(incr*2*float(M_PI), 1.0f);
     sample = lambda * (sample - previousSample) + previousSample;
     previousSample = sample;
     return sample;

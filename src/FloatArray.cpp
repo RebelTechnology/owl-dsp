@@ -1,5 +1,5 @@
 #include "FloatArray.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "message.h"
 #include <string.h>
 
@@ -79,7 +79,7 @@ void FloatArray::rectify(FloatArray& destination){ //this is actually "copy data
 #ifdef ARM_CORTEX   
   arm_abs_f32(data, destination.getData(), size);
 #else
-  size_t minSize= min(size,destination.getSize()); //TODO: shall we take this out and allow it to segfault?
+  size_t minSize= std::min(size,destination.getSize()); //TODO: shall we take this out and allow it to segfault?
   for(size_t n=0; n<minSize; n++){
     destination[n] = fabsf(data[n]);
   }
@@ -454,7 +454,7 @@ void FloatArray::scale(float from, float to, FloatArray destination){
 void FloatArray::softclip(FloatArray destination){
   for(size_t i=0; i<size; i++){
     float x = data[i];
-    destination[i] = clamp((3*x/2)*(1-x*x/3), -1.0f, 1.0f);
+    destination[i] = std::clamp((3*x/2)*(1-x*x/3), -1.0f, 1.0f);
   }
 }
 

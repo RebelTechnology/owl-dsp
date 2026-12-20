@@ -1,5 +1,5 @@
 #include "ComplexFloatArray.h"
-#include "basicmaths.h"
+#include "owlmath.h"
 #include "message.h"
 
 float ComplexFloatArray::mag(const int i){
