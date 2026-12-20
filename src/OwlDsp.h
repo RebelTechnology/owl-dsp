@@ -39,7 +39,6 @@
 #include "MovingAverage.h"
 #include "NoiseGenerator.h"
 #include "NoiseOscillator.h"
-#include "OpenWareMidiControl.h"
 #include "Oscillator.h"
 #include "PitchDetector.h"
 #include "PolyBlepOscillator.h"

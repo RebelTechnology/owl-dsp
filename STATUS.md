@@ -5,7 +5,7 @@ then:
 
 - The files that belong to the OWL device stay in OwlProgram and are removed here: `Patch`, `PatchParameter`,
   `Control`, `ColourScreenPatch`, `MonochromeScreenPatch`, `ScreenBuffer`, `Resource`, `StompBox` and
-  `VoltsPerOctave` (calibrated per device), and `TemplatePatch.hpp` (a `Patch`). `OpenWareLibrary.h` stays in
+  `VoltsPerOctave` (calibrated per device), `TemplatePatch.hpp` (a `Patch`) and `OpenWareMidiControl.h` (the OWL parameter, button and sysex IDs). `OpenWareLibrary.h` stays in
   OwlProgram too: it includes `OwlDsp.h`, this library's own umbrella header, and those device headers. A header added
   to OwlProgram's `OpenWareLibrary.h` goes into `OwlDsp.h` here by hand.
 - `basicmaths.h` includes `heap.h` only on Cortex-M, where `malloc` maps to the device allocator.
