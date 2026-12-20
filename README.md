@@ -23,15 +23,17 @@ the library behind the [OWL](https://www.rebeltech.org) patches, extracted from
     make                # build/native/libowl-dsp.a, with the host's C and C++ compilers
     make TARGET=web     # build/web/libowl-dsp.a, with emscripten
 
-Include `src/` (and `third_party/` for the native FFT). The Cortex-M build is still done by OwlProgram, which provides
-CMSIS-DSP and the device's allocator (`STATUS.md`).
+Include `src/` and `third_party/`. `OwlDsp.h` includes every header of the library. The Cortex-M build is done by
+OwlProgram, which provides CMSIS-DSP, the device's allocator and the OWL firmware's FFT tables.
+
+A host provides the functions `message.h` declares (`debugMessage`, `error`, `assert_failed`) and sets the fast maths
+tables (`fast_pow_set_table`, `fast_log_set_table`).
 
 ## Layout
 
 - `src/`: the library.
 - `third_party/kissfft/`: KISS FFT (Mark Borgerding, BSD), the FFT of the native and web builds.
 - `third_party/polyblep/`: Olivier Gillet's PolyBLEP oscillator (MIT), used by `PolyBlepOscillator`.
-- `STATUS.md`: what is left of the library's ties to the OWL firmware.
 
 ## Licence
 
