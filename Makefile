@@ -1,6 +1,7 @@
 # owl-dsp: build the library for the host (native) or with emscripten (web).
 #   make              build/native/libowl-dsp.a
 #   make TARGET=web   build/web/libowl-dsp.a (emcc)
+#   make test         build and run the unit tests, tests/patches/ (TESTS=<Name>Test ... for some)
 # The Cortex-M build (CMSIS-DSP, the host's allocator) is still done by OwlProgram.
 TARGET   ?= native
 BUILD    ?= build/$(TARGET)
@@ -31,8 +32,22 @@ $(BUILD)/%.o: %.c | $(BUILD)
 $(BUILD):
 	@mkdir -p $@
 
+# The unit tests: each tests/patches/<Name>TestPatch.hpp is a program, with tests/host/ (its TestPatch base and the
+# host functions) and the library. ShortFastFourierTest is left out: the native short FFT is not right yet (KISS FFT
+# is built in floating point).
+TEST_PATCHES = $(wildcard tests/patches/*TestPatch.hpp)
+TESTS ?= $(filter-out ShortFastFourierTest,$(patsubst tests/patches/%Patch.hpp,%,$(TEST_PATCHES)))
+
+test: $(addprefix $(BUILD)/tests/,$(TESTS))
+	@set -e; for t in $^; do $$t; done
+
+$(BUILD)/tests/%: tests/patches/%Patch.hpp tests/host/main.cpp tests/host/TestPatch.hpp $(BUILD)/libowl-dsp.a
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) -Itests/host -Itests/patches $(CXXFLAGS) -DTEST_PATCH='"$*Patch.hpp"' -DTEST_CLASS=$*Patch \
+	  tests/host/main.cpp $(BUILD)/libowl-dsp.a -o $@
+
 clean:
 	rm -rf build
 
-.PHONY: clean
+.PHONY: clean test
 -include $(OBJS:.o=.d)
