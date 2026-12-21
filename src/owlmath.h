@@ -10,6 +10,7 @@
  * owlmath.c's). The double-precision functions are the C library's: OwlProgram's basicmaths.h maps their names to the
  * fast float versions with macros, for the patches; the library calls the float functions. */
 
+#include "owldefs.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
