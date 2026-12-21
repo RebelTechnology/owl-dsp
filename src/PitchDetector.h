@@ -39,6 +39,8 @@ public:
     writePointer=0;
     fft.init(fftSize);
     binSize=samplingRate/fftSize;
+    minBin=0;
+    maxBin=fftSize/2;
     fd=ComplexFloatArray::create(fftSize);
     magnitudes=FloatArray::create(fftSize);
     timeDomain=FloatArray::create(fftSize);
@@ -118,6 +120,9 @@ private:
   BiquadFilter *filter;
   FloatArray counts;
   FloatArray filterOutput;
+  float lastValue = 0;
+  size_t countsPointer = 0;
+  float count = 0;
   const static int POINTS_AVERAGE = 10;
 public:
   ZeroCrossingPitchDetector(float aSamplingRate, int blocksize, int aNumLowPassStages=1, int aNumHighPassStages=1) :
@@ -128,8 +133,8 @@ public:
     filterOutput = FloatArray::create(blocksize);
     counts = FloatArray::create(POINTS_AVERAGE); //number of zcc to be averaged
     filter = BiquadFilter::create(aSamplingRate, numLowPassStages+numHighPassStages);
-    setLowPassCutoff(0.03);
-    setHighPassCutoff(0.001);
+    setLowPassCutoff(0.03*aSamplingRate);
+    setHighPassCutoff(0.001*aSamplingRate);
   }
   ~ZeroCrossingPitchDetector(){
     FloatArray::destroy(counts);
@@ -139,21 +144,18 @@ public:
   void setSamplingRate(float aSamplingRate){
     samplingRate = aSamplingRate;
   }
+  /** low-pass cutoff in Hz, for the first numLowPassStages stages of the filter */
   void setLowPassCutoff(float fc){
-    if(numLowPassStages<1)
-      return;
-    filter->setLowPass(fc, FilterStage::BUTTERWORTH_Q);
+    for(int i=0; i<numLowPassStages; ++i)
+      filter->getFilterStage(i).setLowPass(fc, FilterStage::BUTTERWORTH_Q, samplingRate);
   };
+  /** high-pass cutoff in Hz, for the numHighPassStages stages after them */
   void setHighPassCutoff(float fc){
-    if(numHighPassStages<1)
-      return;
-    filter->setHighPass(fc, FilterStage::BUTTERWORTH_Q);
+    for(int i=numLowPassStages; i<numLowPassStages+numHighPassStages; ++i)
+      filter->getFilterStage(i).setHighPass(fc, FilterStage::BUTTERWORTH_Q, samplingRate);
   };
   void process(FloatArray input){
     ASSERT(input.getSize()<=filterOutput.getSize(), "wrong size");
-    static float lastValue=0;
-    static size_t countsPointer=0;
-    static float count;
     filter->process(input, filterOutput);
     // filterOutput.copyTo(input);
     for(size_t n=0; n<input.getSize(); n++){
@@ -164,7 +166,7 @@ public:
          count=0;
         */
          //linear interpolation gives a better estimate of the zero crossing time: 
-        float offset=(-lastValue)/(lastValue+currentValue);
+        float offset=(-lastValue)/(currentValue-lastValue);
         counts[countsPointer]=count+offset;
         count=-offset;
         countsPointer++;
