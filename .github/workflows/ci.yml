@@ -7,14 +7,32 @@ on:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - name: gcc, libstdc++
+            cc: gcc
+            cxx: g++
+            cxxflags: ""
+          # clang and libc++, as on macOS, and as the web build compiles but does not run the tests
+          - name: clang, libc++
+            cc: clang
+            cxx: clang++
+            cxxflags: -stdlib=libc++
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      CXXFLAGS: ${{ matrix.cxxflags }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install libc++
+        if: matrix.cxx == 'clang++'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libc++-dev libc++abi-dev
+      - name: Compiler
+        run: $CXX --version | head -1
       - name: Build
         run: make -j4
       - name: Unit tests
