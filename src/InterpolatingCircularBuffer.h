@@ -2,6 +2,7 @@
 #define _InterpolatingCircularBuffer_hpp_
 
 #include <stdint.h>
+#include "owlmath.h"
 #include "CircularBuffer.h"
 #include "Interpolator.h"
 
@@ -45,7 +46,7 @@ public:
       *out++ = readAt(pos);
       pos += rate;
     }
-    readpos = fmodf(pos + size, size);
+    readpos = wrapf(pos, size);
     empty = readpos == writepos;
   }
 

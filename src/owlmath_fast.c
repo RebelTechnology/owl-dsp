@@ -129,6 +129,13 @@ float fast_fmodf(float x, float y) {
   return (a-(int)a)*y;
 }
 
+float wrapf_far(float x, float size){
+  x -= size * floorf(x / size);
+  if(x < 0)
+    x += size;
+  return x < size ? x : 0;
+}
+
 uint32_t fast_log2i(uint32_t x){
   return 31 - __builtin_clz (x); /* clz returns the number of leading 0's */
 }

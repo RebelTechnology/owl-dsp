@@ -212,7 +212,7 @@ public:
   }
 
   void setReadIndex(float pos){
-    readpos = fmodf(pos+size, size);
+    readpos = wrapf(pos, size);
   }
 
   T* getReadHead(){
@@ -234,7 +234,7 @@ public:
    * Get the read index expressed as delay behind the write index.
    */
   float getDelay(){
-    return fmodf(writepos-readpos+size, size);
+    return wrapf(writepos-readpos, size);
   }
 
   /**

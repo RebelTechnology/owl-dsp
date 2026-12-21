@@ -1,0 +1,50 @@
+#include "TestPatch.hpp"
+
+class WrapTestPatch : public TestPatch {
+public:
+  // always in [0, size), and congruent to x: within rounding of x - size * k for an integer k
+  void checkWrap(float x, float size){
+    float w = wrapf(x, size);
+    CHECK(w >= 0);
+    CHECK(w < size);
+    float k = roundf((x - w) / size);
+    CHECK_CLOSE(x - k * size, w, fmaxf(fabsf(x), size) * 4e-7f);
+  }
+  WrapTestPatch(){
+    {
+      TEST("in range");
+      CHECK_EQUAL(wrapf(0, 4), 0);
+      CHECK_EQUAL(wrapf(1.5f, 4), 1.5f);
+      CHECK_EQUAL(wrapf(nextafterf(4, 0), 4), nextafterf(4, 0));
+    }
+    {
+      TEST("one size out: exact, as fmodf");
+      for(int i = 0; i < 10000; ++i){
+        float size = 1 + randf() * 1000;
+        float x = randf() * size;
+        CHECK_EQUAL(wrapf(x + size, size), fmodf(x + size, size));
+        float y = -randf() * size;
+        CHECK_EQUAL(wrapf(y, size), fmodf(y + size, size));
+      }
+      CHECK_EQUAL(wrapf(4, 4), 0);
+      CHECK_EQUAL(wrapf(-4, 4), 0);
+      CHECK_EQUAL(wrapf(2*M_PI + 0.25f, 2*M_PI), fmodf(2*M_PI + 0.25f, 2*M_PI));
+    }
+    {
+      TEST("rounding at the edges");
+      checkWrap(-1e-10f, 1); // x + size rounds up to size
+      checkWrap(-1e-10f, 1048576);
+      checkWrap(nextafterf(8, 0), 4); // x / size rounds up to 2
+      checkWrap(-nextafterf(8, 0), 4);
+    }
+    {
+      TEST("further out");
+      for(int i = 0; i < 10000; ++i){
+        float size = 1 + randf() * 1000;
+        checkWrap((randf() - 0.5f) * size * 200, size);
+      }
+      checkWrap(1e6f, 2*M_PI);
+      checkWrap(-1e6f, 2*M_PI);
+    }
+  }
+};

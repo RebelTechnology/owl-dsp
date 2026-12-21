@@ -23,7 +23,7 @@ public:
       out[i] = sinf(phase);
       phase += incr; // allow phase to overrun
     }
-    this->phase = fmodf(phase, end_phase);
+    this->phase = wrapf(phase, end_phase);
   }
   void generate(FloatArray output, FloatArray fm){
     size_t len = output.getSize();
@@ -36,7 +36,7 @@ public:
       phase += incr * (1 + fmd[i]);
       // allow phase to overrun
     }
-    this->phase = fmodf(phase, end_phase);
+    this->phase = wrapf(phase, end_phase);
   }
   using OscillatorTemplate<SineOscillator>::generate;  
 };
