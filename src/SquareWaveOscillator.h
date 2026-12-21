@@ -56,7 +56,10 @@ public:
   float getSample(){
     float sample = phase < pw ? 1 : -1;
     sample += polyblep(phase, incr);
-    sample -= polyblep(fmodf(phase + 1 - pw, 1.0f), incr);
+    float t = phase - pw; // phase from the falling edge
+    if(t < 0)
+      t += 1;
+    sample -= polyblep(t, incr);
     return sample;
   }
   void generate(FloatArray output){
@@ -70,7 +73,7 @@ public:
     }else{
       sample = -1;
       if(phase-pw < incr){
-	float t = fmodf(phase + 1 - pw, 1.0f) / incr;
+	float t = (phase - pw) / incr;
 	sample -= t+t - t*t - 1;
       }
     }
@@ -95,12 +98,12 @@ public:
 	  sample += t+t - t*t - 1;
 	}else if(sample == 1){
 	  // correct current sample
-	  float t = (fmodf(phase + 1 - pw, 1.0f) - incr) / incr;
+	  float t = (phase - pw - incr) / incr;
 	  sample -= t*t + t+t + 1;
 	  *dest++ = sample;
 	  sample = -1;
 	  // correct next sample
-	  t = fmodf(phase + 1 - pw, 1.0f) / incr;
+	  t = (phase - pw) / incr;
 	  sample -= t+t - t*t - 1;
 	}else{
 	  *dest++ = sample;

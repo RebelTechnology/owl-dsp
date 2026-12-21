@@ -59,6 +59,27 @@ extern "C" {
 
   float fast_fmodf(float x, float y);
 
+  /** wrapf() further out of range: x - size * floor(x / size), rounded back into [0, size) */
+  float wrapf_far(float x, float size) __attribute__((noinline, cold));
+
+  /** x wrapped into [0, size), for size > 0, without the C library's fmodf. Less than one size out of range (the usual
+   * case for a phase or a buffer index) it is one add or subtract, inline, and the same as fmodf(x, size) above the
+   * range and fmodf(x + size, size) below it; further out, wrapf_far() */
+  static inline float wrapf(float x, float size){
+    if(x >= size){
+      x -= size;
+      if(x < size)
+        return x;
+    }else if(x < 0){
+      x += size;
+      if(x >= 0 && x < size) // a tiny negative x rounds x + size up to size
+        return x;
+    }else{
+      return x;
+    }
+    return wrapf_far(x, size);
+  }
+
 #if defined(ARM_CORTEX) && !defined(exp10f)
   /* GNU extensions newlib declares only with _GNU_SOURCE */
   float exp10f(float x);
