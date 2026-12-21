@@ -3,7 +3,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#include "Patch.h"
+#include "TestPatch.hpp"
 #include "ShortFastFourierTransform.h"
 
 void prettyPrint(ComplexShortArray X){

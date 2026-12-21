@@ -1,13 +1,10 @@
 #ifndef __ComplexFourierTransformTestPatch_hpp__
 #define __ComplexFourierTransformTestPatch_hpp__
 
-#include "StompBox.h"
+#include "TestPatch.hpp"
 #include "ComplexFourierTransform.h"
-class ComplexFourierTransformTestPatch : public Patch {
+class ComplexFourierTransformTestPatch : public TestPatch {
 private:
-  bool success;
-  int passed;
-  int failed;
   int fftsize;
   ComplexFourierTransform fftArm;
   // ComplexFourierTransform fftGeneric;

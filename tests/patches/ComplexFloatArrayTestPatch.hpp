@@ -1,14 +1,11 @@
 #ifndef __ComplexFloatArrayTestPatch_hpp__
 #define __ComplexFloatArrayTestPatch_hpp__
 
-#include "StompBox.h"
+#include "TestPatch.hpp"
 #include "ComplexFloatArray.h"
 
-class ComplexFloatArrayTestPatch : public Patch {
+class ComplexFloatArrayTestPatch : public TestPatch {
 private:
-  bool success;
-  int passed;
-  int failed;
   bool assertt(float first, float second, const char *message, float tolerance){ //assert with tolerance
     bool cond=false;
     float tol=tolerance;

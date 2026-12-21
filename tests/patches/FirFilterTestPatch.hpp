@@ -1,9 +1,9 @@
 #ifndef __FirFilterTestPatch_hpp__
 #define __FirFilterTestPatch_hpp__
 
-#include "StompBox.h"
+#include "TestPatch.hpp"
 #include "FirFilter.h"
-class FirFilterTestPatch : public Patch {
+class FirFilterTestPatch : public TestPatch {
 public:
   FirFilter *filter;
   int numTaps=128;
