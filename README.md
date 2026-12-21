@@ -22,6 +22,7 @@ the library behind the [OWL](https://www.rebeltech.org) patches, extracted from
 
     make                # build/native/libowl-dsp.a, with the host's C and C++ compilers
     make TARGET=web     # build/web/libowl-dsp.a, with emscripten
+    make test           # build and run the unit tests (TESTS=FloatArrayTest ... for some)
 
 Include `src/` and `third_party/`. `OwlDsp.h` includes every header of the library. The Cortex-M build is done by
 OwlProgram, which provides CMSIS-DSP, the device's allocator and the OWL firmware's FFT tables.
@@ -32,6 +33,9 @@ tables (`fast_pow_set_table`, `fast_log_set_table`).
 ## Layout
 
 - `src/`: the library.
+- `tests/patches/`: the unit tests, one test patch each, which run their checks when constructed. They also build in
+  OwlProgram, on its `Patch`-based harness, so they run there too and on an OWL device.
+- `tests/host/`: the harness for `make test`: the `TestPatch` base and a `main` with the host functions.
 - `third_party/kissfft/`: KISS FFT (Mark Borgerding, BSD license), the FFT of the native and web builds.
 - `third_party/polyblep/`: PolyBLEP oscillator (Émilie Gillet, MIT license), used by `PolyBlepOscillator`.
 
