@@ -32,9 +32,10 @@ tables (`fast_pow_set_table`, `fast_log_set_table`).
 ## Layout
 
 - `src/`: the library.
-- `third_party/kissfft/`: KISS FFT (Mark Borgerding, BSD), the FFT of the native and web builds.
-- `third_party/polyblep/`: Olivier Gillet's PolyBLEP oscillator (MIT), used by `PolyBlepOscillator`.
+- `third_party/kissfft/`: KISS FFT (Mark Borgerding, BSD license), the FFT of the native and web builds.
+- `third_party/polyblep/`: PolyBLEP oscillator (Émilie Gillet, MIT license), used by `PolyBlepOscillator`.
 
 ## Licence
 
-GPL-3.0 (`LICENSE`), as in OwlProgram. The third-party code keeps its own licence (`third_party/*/`).
+GPL-3.0 (`LICENSE`), as in OwlProgram. The third-party code keeps its own license: `THIRD-PARTY-LICENSES` lists it
+and reproduces each license, which is also in its folder in `third_party/`.
