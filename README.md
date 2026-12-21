@@ -43,3 +43,7 @@ tables (`fast_pow_set_table`, `fast_log_set_table`).
 
 GPL-3.0 (`LICENSE`), as in OwlProgram. The third-party code keeps its own license: `THIRD-PARTY-LICENSES` lists it
 and reproduces each license, which is also in its folder in `third_party/`.
+
+The library is also dual licensed, as in OwlProgram: `LICENSE_VCV.md` records the contributors' transfer of copyright
+for the dual licensing, which may allow a commercial license for specific uses. It names OwlProgram's `LibSource`, where
+this library's `src/` came from.
