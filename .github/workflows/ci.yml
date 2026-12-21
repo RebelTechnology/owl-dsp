@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -j4
+      - name: Unit tests
+        run: make test
+
+  sanitize:
+    name: test with sanitizers
+    runs-on: ubuntu-latest
+    env:
+      CFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -g
+      CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -g
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (address, leak and undefined behaviour sanitizers)
+        run: make -j4 test BUILD=build/sanitize
+
+  web:
+    name: build (web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Build with emscripten
+        run: make -j4 TARGET=web
