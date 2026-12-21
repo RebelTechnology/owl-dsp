@@ -39,16 +39,13 @@ public:
     downfilter=BiquadFilter::create(0, downsampleStages);
     // [B, A]=cheby1(2, 2, 0.25); then use [B, -A(2:end)] , note the minus sign in front of the A coefficients!!!!
     //alternatively, we could use FilterStage to compute the coefficients
-    static float downCoeffs[5]={0.07609109, 0.15218218, 0.07609109, +1.16511283,  -0.54828486};
-    static float upCoeffs[5]={0.07609109, 0.15218218, 0.07609109, +1.16511283,  -0.54828486};
-    for(int n=0; n<3; n++){
-      upCoeffs[n]=downCoeffs[n]*factor; //compensate for the gain loss due to zero-stuffing, gives unitary gain after upsampling
-    }
-    for(int n=3; n<5; n++){
-      upCoeffs[n]=downCoeffs[n];
-    }
-    downfilter->copyCoefficients(FloatArray(downCoeffs,5));
-    upfilter->copyCoefficients(FloatArray(upCoeffs,5));
+    float coeffs[5]={0.07609109, 0.15218218, 0.07609109, +1.16511283,  -0.54828486};
+    downfilter->copyCoefficients(FloatArray(coeffs,5));
+    upfilter->copyCoefficients(FloatArray(coeffs,5));
+    // compensate for the gain loss due to zero-stuffing, once: in the first stage
+    FloatArray b = upfilter->getFilterStage(0).getCoefficients();
+    for(int n=0; n<3; n++)
+      b[n] *= factor;
   }
   void downsample(FloatArray input, FloatArray output){
     ASSERT(input.getSize()==output.getSize()*factor, "wrong size");
@@ -83,9 +80,11 @@ public:
     // [B, A]=cheby1(2, 2, 0.25); then use [B, -A(2:end)] , note the minus sign in front of the A coefficients!!!!
     //alternatively, we could use FilterStage to compute the coefficients
     float upCoeffs[5]= {0.07609109, 0.15218218, 0.07609109, +1.16511283,  -0.54828486};
-    for(int n=0; n<3; n++)
-      upCoeffs[n] *= factor; //compensate for the gain loss due to zero-stuffing, gives unitary gain after upsampling
     filter->copyCoefficients(FloatArray(upCoeffs, 5));
+    // compensate for the gain loss due to zero-stuffing, once: in the first stage
+    FloatArray b = filter->getFilterStage(0).getCoefficients();
+    for(int n=0; n<3; n++)
+      b[n] *= factor;
     return new UpSampler(filter, factor);
   }
   static void destroy(UpSampler* obj){
@@ -132,7 +131,8 @@ public:
     return filter->process(input); // this doesn't really make sense
   }
   /**
-   * Down-sample param @input and put results into @param output. Note: in-place processing not supported
+   * Down-sample @param input and put results into @param output. Note: in-place processing not supported, and
+   * @param input is overwritten: it is low-pass filtered in place
    */
   void process(FloatArray input, FloatArray output){
     ASSERT(input.getSize()==output.getSize()*factor, "wrong size");
