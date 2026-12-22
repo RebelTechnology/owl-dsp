@@ -1,7 +1,5 @@
 # Contributing
 
-For people and coding agents alike.
-
 ## Lifecycle
 
 - A patch is set up once, in its constructor (init), before any audio runs. Sample rate and block size are known
