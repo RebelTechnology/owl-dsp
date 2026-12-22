@@ -2,9 +2,7 @@
 #include "message.h"
 
 #ifdef ARM_CORTEX
-// the OWL firmware initialises the CMSIS FFT tables (a service call): the host provides these headers
-#include "ProgramVector.h"
-#include "ServiceCall.h"
+#include "owlhost.h" // the host initialises the CMSIS FFT instance: on the OWL, the firmware, which holds its tables
 FastFourierTransform::FastFourierTransform() : instance() {}
 
 FastFourierTransform::FastFourierTransform(size_t len){
@@ -15,9 +13,8 @@ FastFourierTransform::~FastFourierTransform(){}
 
 void FastFourierTransform::init(size_t len){
   ASSERT(len==32 || len ==64 || len==128 || len==256 || len==512 || len==1024 || len==2048 || len==4096, "Unsupported FFT size");
-  void* args[] = {(void*)&instance, (void*)&len};
-  int ret = getProgramVector()->serviceCall(OWL_SERVICE_ARM_RFFT_FAST_INIT_F32, args, 2);
-  ASSERT(ret == OWL_SERVICE_OK, "FFT init failed");
+  int ret = owl_rfft_fast_init_f32(&instance, len);
+  ASSERT(ret == 0, "FFT init failed");
   // arm_rfft_fast_init_f32(&instance, len);
   // Supported FFT Lengths are 32, 64, 128, 256, 512, 1024, 2048, 4096.
 }

@@ -51,7 +51,6 @@ void debugMessage(const char* msg, int, int, int);
 void debugMessage(const char* msg, float);
 void debugMessage(const char* msg, float, float);
 void debugMessage(const char* msg, float, float, float);
-void assert_failed(uint8_t* location, uint32_t line);
 
 #endif
 

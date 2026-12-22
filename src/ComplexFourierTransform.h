@@ -5,8 +5,7 @@
 
 #ifdef ARM_CORTEX
 #include "arm_const_structs.h"
-#include "ProgramVector.h"
-#include "ServiceCall.h"
+#include "owlhost.h"
 
 class ComplexFourierTransform {
 private:
@@ -18,8 +17,7 @@ public:
   }
   void init(int len){
     ASSERT(len==32 || len ==64 || len==128 || len==256 || len==512 || len==1024 || len==2048 || len==4096, "Unsupported FFT size");
-    void* args[] = {(void*)&instance, (void*)&len};
-    getProgramVector()->serviceCall(OWL_SERVICE_ARM_CFFT_INIT_F32, args, 2);
+    owl_cfft_init_f32(&instance, len);
     // Supported FFT Lengths are 32, 64, 128, 256, 512, 1024, 2048, 4096.
   }
   void fft(ComplexFloatArray inout){

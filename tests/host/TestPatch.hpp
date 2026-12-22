@@ -11,6 +11,12 @@
 #include "FloatArray.h"
 #include "AudioBuffer.h"
 
+/* main.cpp's host functions keep the last message and error; with hostTrapErrors an error doesn't exit */
+#define OWL_TEST_HOST
+extern const char* hostMessage;
+extern int8_t hostError;
+extern bool hostTrapErrors;
+
 /* the names a test patch has from OwlProgram's basicmaths.h */
 using std::min;
 using std::max;
