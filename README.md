@@ -27,8 +27,11 @@ the library behind the [OWL](https://www.rebeltech.org) patches, extracted from
 Include `src/` and `third_party/`. `OwlDsp.h` includes every header of the library. The Cortex-M build is done by
 OwlProgram, which provides CMSIS-DSP, the device's allocator and the OWL firmware's FFT tables.
 
-A host provides the functions `message.h` declares (`debugMessage`, `error`, `assert_failed`) and sets the fast maths
-tables (`fast_pow_set_table`, `fast_log_set_table`).
+A host provides the functions `owlhost.h` declares: `owl_message()` and `owl_error()`, which show the text
+`debugMessage()`, `error()` and a failed `ASSERT` format (the host may keep the pointer until the next call), and on
+Cortex-M the CMSIS-DSP FFT initialisation. It sets the fast maths tables at start-up (`fast_pow_set_table`,
+`fast_log_set_table`), and provides `new` and `delete`, `malloc` and `free`, and the C maths library. A host that
+leaves out one of the functions fails to link: there are no defaults.
 
 ## Layout
 
