@@ -1,3 +1,9 @@
+Unreleased
+----------
+
+* Added DspHelpers (interpolation weights, crossfade laws, shelving coefficients), Mixer (Householder, Hadamard, circulant and dense channel mixing, time-varying matrices), ParamResponse (parameter glide, smoothing, takeover, morphs and macros), Drift (analog-style per-voice pitch and cutoff drift), RcEnvelope (an ADSR with analog RC curves), RandomLFO (seeded random source, random LFO, band-limited noise), StepLfo (tempo-synced step LFO) and QuadratureLFO
+* make test also runs the programs in tests/ and the header tests (each header compiles as a first include); make bench builds the host micro-benchmarks in tools/bench/
+
 v1.0.0
 ------
 
