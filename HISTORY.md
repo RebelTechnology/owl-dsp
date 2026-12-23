@@ -1,3 +1,8 @@
+Unreleased
+----------
+
+* make test also runs the programs in tests/ and the header tests (each header compiles as a first include); make bench builds the host micro-benchmarks in tools/bench/
+
 v1.0.0
 ------
 

@@ -10,6 +10,7 @@
 #include "message.h"
 #include "FloatArray.h"
 #include "AudioBuffer.h"
+#include "PatchParameterId.h"
 
 /* main.cpp's host functions keep the last message and error; with hostTrapErrors an error doesn't exit */
 #define OWL_TEST_HOST
