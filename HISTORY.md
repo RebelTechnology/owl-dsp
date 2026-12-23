@@ -1,6 +1,7 @@
 Unreleased
 ----------
 
+* Added delay lines and the blocks built on them: DelayLine (fractional delays, Hermite, Lagrange and Thiran reads), ModulatedDelay (an LFO-modulated, rate-limited read), Allpass (Schroeder, nested and modulated allpasses), Diffuser (multichannel Hadamard diffusion, allpass FDN), BBDLine (bucket-brigade delay), TapeStage (tape saturation, EQ and transport), Decimator (sample-rate and bit-depth reduction) and RateChanger (a variable internal process rate); InterpolationMethod has LAGRANGE3_INTERPOLATION and THIRAN_INTERPOLATION
 * Added DspHelpers (interpolation weights, crossfade laws, shelving coefficients), Mixer (Householder, Hadamard, circulant and dense channel mixing, time-varying matrices), ParamResponse (parameter glide, smoothing, takeover, morphs and macros), Drift (analog-style per-voice pitch and cutoff drift), RcEnvelope (an ADSR with analog RC curves), RandomLFO (seeded random source, random LFO, band-limited noise), StepLfo (tempo-synced step LFO) and QuadratureLFO
 * make test also runs the programs in tests/ and the header tests (each header compiles as a first include); make bench builds the host micro-benchmarks in tools/bench/
 
