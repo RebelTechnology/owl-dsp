@@ -98,7 +98,7 @@ public:
 };
 
 /**
- * A damped "magic circle" resonator (as ModalBank's modes):
+ * A damped "magic circle" resonator (as ModalResonatorBank's modes):
  *
  *   x' = r (x - e y) + u,   y' = r y + e x',   out = c y'
  *
@@ -956,7 +956,7 @@ public:
  * proportional to the Bessel zeros j_mn (Fletcher and Rossing; Bilbao for
  * modal synthesis of membranes): 1, 1.5933, 2.1355, 2.2954, 2.6531,
  * 2.9173, 3.1555, 3.5001, 3.5985, 3.6475, 4.0589, 4.1317 times the (0,1)
- * mode, as DrumResonator's (and ModalBank's) magic circles, struck by an
+ * mode, as DrumResonator's (and ModalResonatorBank's) magic circles, struck by an
  * impulse at unit input gain. Mode k's T60 is decay / ratio_k^damping, its
  * output gain brightness^k / sqrt(modes). The pitch drops from (1 + bend v)
  * f to f with a time constant of sweep after a hit at velocity v, set once

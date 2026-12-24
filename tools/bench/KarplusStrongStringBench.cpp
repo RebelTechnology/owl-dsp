@@ -1,9 +1,9 @@
 /*
- * Host micro-benchmark: EksString (EksString.h) at block size 32 and 128,
+ * Host micro-benchmark: KarplusStrongString (KarplusStrongString.h) at block size 32 and 128,
  * ringing at 55, 440 and 3520 Hz with the pick comb off and on, a pluck
  * (the noise burst) every block, a friction bow a sample at a time
  * (tick() and the same-sample reads) and a block at a time
- * (processBowed()), and an EksStringBank of 6 and 12
+ * (processBowed()), and an KarplusStrongStringBank of 6 and 12
  * sympathetic strings with an input; a note from rest on a 20 Hz string,
  * reset() or resetSpread() and its first block, and the blocks after a
  * resetSpread() until its lines hold nothing older; also the cost of setFrequency() (the
@@ -13,7 +13,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/EksStringBench
+ *   make bench && build/native/bench/KarplusStrongStringBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "EksString.h"
+#include "KarplusStrongString.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -73,7 +73,7 @@ int main(){
     for(size_t i = 0; i < block; ++i)
       in[i] = (float)((i * 7919) % 113) / 113.0f - 0.5f;
     for(float f : freqs){
-      EksString* s = EksString::create(SR, 20);
+      KarplusStrongString* s = KarplusStrongString::create(SR, 20);
       s->setFrequency(f);
       s->setDecay(4);
       s->setDecayStretch(0.3f);
@@ -101,10 +101,10 @@ int main(){
           sink = out[0];
         }
       }));
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
     }
     for(size_t count : {6, 12}){
-      EksStringBank* bank = EksStringBank::create(SR, count, 20, 128);
+      KarplusStrongStringBank* bank = KarplusStrongStringBank::create(SR, count, 20, 128);
       for(size_t k = 0; k < count; ++k){
         bank->getString(k)->setFrequency(82.4f * (1 + 0.25f * k));
         bank->getString(k)->setDecay(3);
@@ -119,14 +119,14 @@ int main(){
           sink = out[0];
         }
       }));
-      EksStringBank::destroy(bank);
+      KarplusStrongStringBank::destroy(bank);
     }
   }
   // a friction bow a sample at a time through the same-sample reads
   for(size_t block : blocks){
     float out[128];
     for(float f : freqs){
-      EksString* s = EksString::create(SR, 20);
+      KarplusStrongString* s = KarplusStrongString::create(SR, 20);
       s->setFrequency(f);
       s->setDecay(4);
       s->setDecayStretch(0.3f);
@@ -156,7 +156,7 @@ int main(){
           sink = out[0];
         }
       }));
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
     }
   }
   // a note from rest on a 20 Hz string (two 4096-float lines): reset() or
@@ -165,7 +165,7 @@ int main(){
   for(size_t block : blocks){
     float out[128];
     for(int spread : {0, 1}){
-      EksString* s = EksString::create(SR, 20);
+      KarplusStrongString* s = KarplusStrongString::create(SR, 20);
       s->setDecay(4);
       s->setPickPosition(0.13f);
       const long notes = 20000;
@@ -201,10 +201,10 @@ int main(){
         printf("%-30s block %3zu: %10.1f ns, %8.0f cycles a block (%ld blocks a note)\n",
                "spreading blocks", block, rest.ns / blocksRun, rest.cycles / blocksRun, blocksRun / 200);
       }
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
     }
   }
-  EksString* s = EksString::create(SR, 20);
+  KarplusStrongString* s = KarplusStrongString::create(SR, 20);
   const long designs = 200000;
   // each design read back (getPeriod()), as a voice does before its block
   Cost c = best(designs, [&, k = 0L]() mutable {
@@ -227,6 +227,6 @@ int main(){
     }
   });
   printf("four setters: %.1f ns, %.0f cycles\n", c.ns, c.cycles);
-  EksString::destroy(s);
+  KarplusStrongString::destroy(s);
   return 0;
 }

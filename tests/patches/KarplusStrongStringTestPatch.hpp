@@ -1,10 +1,10 @@
 #include "TestPatch.hpp"
-#include "EksString.h"
+#include "KarplusStrongString.h"
 #include <complex>
 #include <vector>
 
 /*
- * Unit test for EksString and EksStringBank (EksString.h).
+ * Unit test for KarplusStrongString and KarplusStrongStringBank (KarplusStrongString.h).
  *
  * Known answers, measured from plucked renders:
  * - pitch: every key from A0 to C8 within 1 cent of equal temperament,
@@ -25,7 +25,7 @@
  * a block's reads, not the lines, and the bank is the sum of its strings,
  * with the string tuned to the input ringing on after it stops.
  */
-class EksStringTestPatch : public TestPatch {
+class KarplusStrongStringTestPatch : public TestPatch {
 public:
   typedef std::complex<double> cd;
   // e^{jw} in double: on Cortex-M, basicmaths.h maps sin and cos to float functions, std::polar's
@@ -38,7 +38,7 @@ public:
   }
 
   // n samples of the string, in blocks of len, the input in (or none)
-  static void render(EksString* s, float* y, size_t n, size_t len = 32, const float* in = nullptr){
+  static void render(KarplusStrongString* s, float* y, size_t n, size_t len = 32, const float* in = nullptr){
     for(size_t i = 0; i < n; i += len){
       size_t k = min(len, n - i);
       s->process(in ? in + i : nullptr, y + i, k);
@@ -117,7 +117,7 @@ public:
       while(d < -M_PI) d += 2 * M_PI;
       return -d / (2 * h);
     }
-    static Loop of(EksString* s, double stretch){
+    static Loop of(KarplusStrongString* s, double stretch){
       Loop l;
       l.rho = s->getRho();
       l.S = 0.5 * (1 - stretch);
@@ -135,7 +135,7 @@ public:
     float stretch, brightness, position, direction, level;
   };
 
-  static void apply(EksString* s, const Setting& c){
+  static void apply(KarplusStrongString* s, const Setting& c){
     s->setDecayStretch(c.stretch);
     s->setBrightness(c.brightness);
     s->setPickPosition(c.position);
@@ -146,8 +146,8 @@ public:
   // same but for the change make() applies to the first
   template<class F>
   static double partialRatio(double f0, int k, F make, Setting base){
-    EksString* a = EksString::create(SR);
-    EksString* b = EksString::create(SR);
+    KarplusStrongString* a = KarplusStrongString::create(SR);
+    KarplusStrongString* b = KarplusStrongString::create(SR);
     a->setFrequency(f0);
     b->setFrequency(f0);
     a->setDecay(3);
@@ -167,8 +167,8 @@ public:
     double r = std::abs(dft(ya, from, w, k * f0)) / std::abs(dft(yb, from, w, k * f0));
     delete[] ya;
     delete[] yb;
-    EksString::destroy(a);
-    EksString::destroy(b);
+    KarplusStrongString::destroy(a);
+    KarplusStrongString::destroy(b);
     return r;
   }
 
@@ -179,7 +179,7 @@ public:
    * a 10 kHz Butterworth highpass over the sweep, dB re the RMS
    */
   static int heldSweep(float b0, float b1, float s0, float s1, double& level, double& click){
-    EksString* s = EksString::create(SR);
+    KarplusStrongString* s = KarplusStrongString::create(SR);
     s->setFrequency(110);
     s->setDecay(10);
     s->setBrightness(b0);
@@ -226,7 +226,7 @@ public:
     level = 20 * log10(rms);
     click = 20 * log10(peak / rms);
     delete[] y;
-    EksString::destroy(s);
+    KarplusStrongString::destroy(s);
     return moves;
   }
 
@@ -238,7 +238,7 @@ public:
    * pitch's error (cents) and the level's growth over the last half (dB)
    */
   static void bowed(double f0, double& cents, double& growth){
-    EksString* s = EksString::create(SR);
+    KarplusStrongString* s = KarplusStrongString::create(SR);
     s->setFrequency(f0);
     s->setDecay(2);
     s->setBrightness(0.6f);
@@ -255,7 +255,7 @@ public:
     }
     size_t w = windowFor(f0);
     size_t from = n / 2;
-    cents = EksStringTestPatch::cents(phaseFrequency(y, from, w, w / 2, f0), f0);
+    cents = KarplusStrongStringTestPatch::cents(phaseFrequency(y, from, w, w / 2, f0), f0);
     double p0 = 0, p1 = 0;
     size_t q = n / 4;
     for(size_t i = 0; i < q; ++i){
@@ -264,12 +264,12 @@ public:
     }
     growth = 10 * log10(p1 / p0);
     delete[] y;
-    EksString::destroy(s);
+    KarplusStrongString::destroy(s);
   }
 
-  EksStringTestPatch(){
+  KarplusStrongStringTestPatch(){
     {
-      TEST("EksString: every key A0 to C8 within 1 cent");
+      TEST("KarplusStrongString: every key A0 to C8 within 1 cent");
       const Setting settings[] = {
         {0, 1, 0, 0, 1},       // flat loss, no pick filters
         {0, 0.4f, 0.13f, 0.5f, 0.6f}, // Karplus-Strong average, dark, picked
@@ -282,7 +282,7 @@ public:
         int worstNote = 0;
         for(int note = 21; note <= 108; ++note){
           double f0 = noteFrequency(note);
-          EksString* s = EksString::create(SR, 25);
+          KarplusStrongString* s = KarplusStrongString::create(SR, 25);
           s->setFrequency(f0);
           s->setDecay(6);
           apply(s, c);
@@ -299,7 +299,7 @@ public:
             worstNote = note;
           }
           CHECK(e <= 1);
-          EksString::destroy(s);
+          KarplusStrongString::destroy(s);
         }
         debugMessage("pitch: worst |cents|, note, stretch", (float)worst, (float)worstNote, c.stretch);
       }
@@ -307,7 +307,7 @@ public:
     }
 
     {
-      TEST("EksString: fundamental and partial T60 per the loop's design");
+      TEST("KarplusStrongString: fundamental and partial T60 per the loop's design");
       const double notes[] = {110, 440, 1760};
       const Setting settings[] = {
         {0, 1, 0, 0, 1},
@@ -321,7 +321,7 @@ public:
       float* y = new float[n];
       for(const Setting& c : settings){
         for(double f0 : notes){
-          EksString* s = EksString::create(SR);
+          KarplusStrongString* s = KarplusStrongString::create(SR);
           s->setFrequency(f0);
           s->setDecay(t60);
           apply(s, c);
@@ -330,7 +330,7 @@ public:
           Loop loop = Loop::of(s, c.stretch);
           size_t w = windowFor(f0);
           size_t t1 = (size_t)(4 * SR / f0);
-          bool capped = s->getRho() >= EksString::MAX_RHO;
+          bool capped = s->getRho() >= KarplusStrongString::MAX_RHO;
           cappedStrings += capped;
           for(int k : {1, 2, 3, 5}){
             if(k * f0 > 0.4 * SR)
@@ -353,7 +353,7 @@ public:
             if(err >= 0.02)
               debugMessage("decay: f0 k, T60 measured, expected", (float)(f0 * 100 + k), (float)measured, (float)expected);
           }
-          EksString::destroy(s);
+          KarplusStrongString::destroy(s);
         }
       }
       debugMessage("decay: worst T60 error, partials measured, strings at rho's cap",
@@ -362,12 +362,12 @@ public:
     }
 
     {
-      TEST("EksString: pick position comb notches harmonics k beta whole");
+      TEST("KarplusStrongString: pick position comb notches harmonics k beta whole");
       const Setting base = {0, 1, 0, 0, 1};
       for(double f0 : {220.0, 146.83}){
         for(float beta : {0.25f, 0.2f}){
           for(int k = 1; k <= 10; ++k){
-            double r = partialRatio(f0, k, [beta](EksString* s){ s->setPickPosition(beta); }, base);
+            double r = partialRatio(f0, k, [beta](KarplusStrongString* s){ s->setPickPosition(beta); }, base);
             double expected = 2 * fabs(sin(M_PI * k * beta));
             if(expected < 1e-6){
               CHECK(20 * log10(r) < -40);
@@ -384,7 +384,7 @@ public:
     }
 
     {
-      TEST("EksString: pick direction and dynamics shape the excitation");
+      TEST("KarplusStrongString: pick direction and dynamics shape the excitation");
       const Setting base = {0.5f, 0.8f, 0, 0, 1};
       double f0 = 196;
       double P = SR / f0;
@@ -392,12 +392,12 @@ public:
         double w = 2 * M_PI * k * f0 / SR;
         cd z1 = expj(-w);
         float p = 0.7f;
-        double r = partialRatio(f0, k, [p](EksString* s){ s->setPickDirection(p); }, base);
+        double r = partialRatio(f0, k, [p](KarplusStrongString* s){ s->setPickDirection(p); }, base);
         double expected = std::abs((1 - (double)p) / (cd(1) - (double)p * z1));
         CHECK(fabs(20 * log10(r / expected)) < 0.1);
         Setting soft = base;
         soft.level = 0.3f;
-        r = partialRatio(f0, k, [](EksString*){}, soft);
+        r = partialRatio(f0, k, [](KarplusStrongString*){}, soft);
         double lp = exp(-2 * M_PI / P);
         double L = soft.level;
         expected = std::abs((double)pow(L, double(4) / 3) + (1 - L) * (1 - lp) / (cd(1) - lp * z1));
@@ -408,9 +408,9 @@ public:
     }
 
     {
-      TEST("EksString: the longest decay holds its level for 30 s");
+      TEST("KarplusStrongString: the longest decay holds its level for 30 s");
       for(double f0 : {55.0, 440.0, 3520.0}){
-        EksString* s = EksString::create(SR);
+        KarplusStrongString* s = KarplusStrongString::create(SR);
         s->setFrequency(f0);
         s->setDecay(0);
         s->setDecayStretch(1);
@@ -434,12 +434,12 @@ public:
         debugMessage("lossless: f0, dB change, expected", (float)f0, (float)change, (float)expected);
         delete[] y;
         delete[] skip;
-        EksString::destroy(s);
+        KarplusStrongString::destroy(s);
       }
     }
 
     {
-      TEST("EksString: finite under full-scale noise at extreme settings");
+      TEST("KarplusStrongString: finite under full-scale noise at extreme settings");
       size_t n = 10 * (size_t)SR;
       float* in = new float[n];
       float* y = new float[n];
@@ -452,7 +452,7 @@ public:
       for(float f : freqs){
         for(float stretch : {0.0f, 1.0f}){
           for(float bright : {0.0f, 1.0f}){
-            EksString* s = EksString::create(SR, 20);
+            KarplusStrongString* s = KarplusStrongString::create(SR, 20);
             s->setFrequency(f);
             s->setDecay(10);
             s->setDecayStretch(stretch);
@@ -472,7 +472,7 @@ public:
             // the steady resonance gain of a 10 s T60 loop is at most ~1/(1 - g)
             CHECK(peak < 1e5);
             CHECK(s->getFrequency() <= SR / 4);
-            EksString::destroy(s);
+            KarplusStrongString::destroy(s);
           }
         }
       }
@@ -481,12 +481,12 @@ public:
     }
 
     {
-      TEST("EksString: a T60 of a few periods at a low note stays finite; then a longer one sounds");
+      TEST("KarplusStrongString: a T60 of a few periods at a low note stays finite; then a longer one sounds");
       float y[64];
       for(float f : {20.0f, 55.0f}){
         for(float t60 : {1e-6f, 1e-4f, 1e-3f}){
           for(float stretch : {0.0f, 0.5f}){
-            EksString* s = EksString::create(SR, 20);
+            KarplusStrongString* s = KarplusStrongString::create(SR, 20);
             s->setFrequency(f);
             s->setDecayStretch(stretch);
             s->pluck(1);
@@ -509,19 +509,19 @@ public:
             CHECK(pk > 0.01f);
             if(!ok || !(pk > 0.01f))
               debugMessage("short decay: f, T60, stretch", f, t60, stretch);
-            EksString::destroy(s);
+            KarplusStrongString::destroy(s);
           }
         }
       }
     }
 
     {
-      TEST("EksString: a NaN setting, velocity or input sample, then valid ones: finite, and the string sounds");
+      TEST("KarplusStrongString: a NaN setting, velocity or input sample, then valid ones: finite, and the string sounds");
       const float nan = notANumber();
       float in[64], y[64];
       enum { BRIGHTNESS, DIRECTION, VELOCITY, FREQUENCY, STRETCH, POSITION, LEVEL, DECAY, INPUT, CASES };
       for(int k = 0; k < CASES; ++k){
-        EksString* s = EksString::create(SR, 20);
+        KarplusStrongString* s = KarplusStrongString::create(SR, 20);
         s->setFrequency(220);
         s->setDecay(1);
         s->pluck(1);
@@ -561,19 +561,19 @@ public:
         CHECK(pk > 0.01f);
         if(!ok || !(pk > 0.01f))
           debugMessage("NaN: case, peak after valid settings", (float)k, pk);
-        EksString::destroy(s);
+        KarplusStrongString::destroy(s);
       }
     }
 
     {
-      TEST("EksString: block length and in-place processing do not change the output");
+      TEST("KarplusStrongString: block length and in-place processing do not change the output");
       size_t n = 9600;
       float* in = new float[n];
       for(size_t i = 0; i < n; ++i)
         in[i] = i < 300 ? sinf(0.05f * i) : 0;
       float* ref = new float[n];
       float* y = new float[n];
-      EksString* s = EksString::create(SR);
+      KarplusStrongString* s = KarplusStrongString::create(SR);
       s->setFrequency(311);
       s->setPickPosition(0.21f);
       s->setPickDirection(0.4f);
@@ -598,17 +598,17 @@ public:
       delete[] in;
       delete[] ref;
       delete[] y;
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
     }
 
     {
-      TEST("EksString: tick() is process(), sample for sample");
+      TEST("KarplusStrongString: tick() is process(), sample for sample");
       size_t n = 9600;
       float* in = new float[n];
       for(size_t i = 0; i < n; ++i)
         in[i] = i < 300 ? sinf(0.05f * i) : 0;
       float* ref = new float[n];
-      EksString* s = EksString::create(SR);
+      KarplusStrongString* s = KarplusStrongString::create(SR);
       s->setFrequency(311);
       s->setPickPosition(0.21f);
       s->setPickDirection(0.4f);
@@ -639,14 +639,14 @@ public:
         debugMessage("tick: worst difference from process(), re the peak", (float)(worst / peak));
       delete[] in;
       delete[] ref;
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
     }
 
     {
-      TEST("EksString: same-sample reads: the return, the tap and the pick comb");
+      TEST("KarplusStrongString: same-sample reads: the return, the tap and the pick comb");
       // flat filters (stretch 1, brightness 1): the line holds rho y, the
       // filters' delay ~0, so readTap(d) is rho y[n - d] interpolated
-      EksString* s = EksString::create(SR);
+      KarplusStrongString* s = KarplusStrongString::create(SR);
       s->setFrequency(480);
       s->setDecay(2);
       s->setDecayStretch(1);
@@ -680,11 +680,11 @@ public:
       CHECK(worstTap < 1e-6);
       CHECK(worstPick < 1e-6);
       debugMessage("reads: worst tap, pick tap error", (float)worstTap, (float)worstPick);
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
 
       // a dark, lossy loop: at the mode the tap is the loop d samples back
       // after Hd and Hb, |Hd Hb| y(n - d)
-      s = EksString::create(SR);
+      s = KarplusStrongString::create(SR);
       double f0 = 220;
       s->setFrequency(f0);
       s->setDecay(0.3f);
@@ -713,14 +713,14 @@ public:
       }
       CHECK(worst / level < 5e-4);
       debugMessage("reads: dark loop, tap error re the level", (float)(worst / level));
-      EksString::destroy(s);
+      KarplusStrongString::destroy(s);
     }
 
     {
-      TEST("EksString: setters batch into one design, the same as one at a time");
-      EksString* a = EksString::create(SR);
-      EksString* b = EksString::create(SR);
-      for(EksString* s : {a, b}){
+      TEST("KarplusStrongString: setters batch into one design, the same as one at a time");
+      KarplusStrongString* a = KarplusStrongString::create(SR);
+      KarplusStrongString* b = KarplusStrongString::create(SR);
+      for(KarplusStrongString* s : {a, b}){
         s->setFrequency(196);
         s->pluck();
       }
@@ -756,12 +756,12 @@ public:
       CHECK(worst < 1e-6);
       delete[] ra;
       delete[] rb;
-      EksString::destroy(a);
-      EksString::destroy(b);
+      KarplusStrongString::destroy(a);
+      KarplusStrongString::destroy(b);
     }
 
     {
-      TEST("EksString: a held note's brightness and stretch sweeps do not click");
+      TEST("KarplusStrongString: a held note's brightness and stretch sweeps do not click");
       // a low, dark note ringing on; each sweep moves the loop's whole-sample
       // delay (once for stretch, 16 times for the others). The partials sit
       // below 3 kHz, so what passes the highpass is the sweep's steps: a
@@ -784,7 +784,7 @@ public:
     }
 
     {
-      TEST("EksString: a friction bow through the same-sample reads");
+      TEST("KarplusStrongString: a friction bow through the same-sample reads");
       // the stick-slip settles on the loop's tuning; at the highest notes
       // slips locked to whole samples pull it by a few cents
       for(double f0 : {55.0, 220.0, 880.0}){
@@ -797,7 +797,7 @@ public:
     }
 
     {
-      TEST("EksString: processBowed() is the per-sample bow, sample for sample");
+      TEST("KarplusStrongString: processBowed() is the per-sample bow, sample for sample");
       // the bow's contact ramping in, an input, a pluck, a pitch move every
       // few blocks and a resetSpread() start; the comb off, at the bridge
       // (2 samples, chunks of one) and mid-string; odd blocks. The junction
@@ -811,10 +811,10 @@ public:
       for(double f0 : {55.0, 440.0, 3520.0}){
         for(float beta : positions){
           for(size_t bs : blockSizes){
-            EksString* a = EksString::create(SR);
-            EksString* b = EksString::create(SR);
-            EksString* both[2] = {a, b};
-            for(EksString* s : both){
+            KarplusStrongString* a = KarplusStrongString::create(SR);
+            KarplusStrongString* b = KarplusStrongString::create(SR);
+            KarplusStrongString* both[2] = {a, b};
+            for(KarplusStrongString* s : both){
               s->setFrequency(f0);
               s->setDecay(2);
               s->setBrightness(0.6f);
@@ -852,8 +852,8 @@ public:
                 peak = max(peak, fabs((double)ref[i]));
               }
             }
-            EksString::destroy(a);
-            EksString::destroy(b);
+            KarplusStrongString::destroy(a);
+            KarplusStrongString::destroy(b);
           }
         }
       }
@@ -863,17 +863,17 @@ public:
     }
 
     {
-      TEST("EksString: processBowed() bows as the per-sample bow does");
+      TEST("KarplusStrongString: processBowed() bows as the per-sample bow does");
       // the friction bow is chaotic: rounding moves its slips, so the two
       // paths are compared by the note's pitch and level, not sample by sample
       const size_t blockSizes[] = {32, 37};
       double worstCents = 0, worstDb = 0;
       for(double f0 : {55.0, 220.0, 880.0}){
         for(size_t bs : blockSizes){
-          EksString* a = EksString::create(SR);
-          EksString* b = EksString::create(SR);
-          EksString* both[2] = {a, b};
-          for(EksString* s : both){
+          KarplusStrongString* a = KarplusStrongString::create(SR);
+          KarplusStrongString* b = KarplusStrongString::create(SR);
+          KarplusStrongString* both[2] = {a, b};
+          for(KarplusStrongString* s : both){
             s->setFrequency(f0);
             s->setDecay(2);
             s->setBrightness(0.6f);
@@ -906,8 +906,8 @@ public:
           worstDb = max(worstDb, (double)fabs(10 * log10(pb / pa)));
           delete[] ya;
           delete[] yb;
-          EksString::destroy(a);
-          EksString::destroy(b);
+          KarplusStrongString::destroy(a);
+          KarplusStrongString::destroy(b);
         }
       }
       CHECK(worstCents < 2);
@@ -916,7 +916,7 @@ public:
     }
 
     {
-      TEST("EksString: resetSpread() is reset() for the next note, its zeroing spread over blocks");
+      TEST("KarplusStrongString: resetSpread() is reset() for the next note, its zeroing spread over blocks");
       // Two strings on lines of their own, both lines full of large
       // values; then one reset(), the other resetSpread(), and the same
       // next note (the cases below). The outputs must be bit-identical
@@ -929,11 +929,11 @@ public:
       float* yb = new float[n];
       DelayLine<NO_INTERPOLATION>* lines[2];
       DelayLine<HERMITE_INTERPOLATION>* picks[2];
-      EksString* s[2];
+      KarplusStrongString* s[2];
       for(int k = 0; k < 2; ++k){
-        lines[k] = DelayLine<NO_INTERPOLATION>::create((size_t)ceilf(SR / 20) + 8 + EksString::WARM);
+        lines[k] = DelayLine<NO_INTERPOLATION>::create((size_t)ceilf(SR / 20) + 8 + KarplusStrongString::WARM);
         picks[k] = DelayLine<HERMITE_INTERPOLATION>::create(lines[k]->getSize() / 2 + 32 + 4);
-        s[k] = new EksString(SR, lines[k], picks[k]);
+        s[k] = new KarplusStrongString(SR, lines[k], picks[k]);
       }
       auto zeros = [](float* d, size_t size){
         size_t z = 0;
@@ -945,7 +945,7 @@ public:
       // shows in the output however small its weight (the allpass warm-up's
       // oldest sample, a Hermite tap's far point)
       auto dirty = [&](int k){
-        EksString* t = s[k];
+        KarplusStrongString* t = s[k];
         t->setFrequency(23);
         t->setPickPosition(0.45f);
         t->setDecay(0);
@@ -980,7 +980,7 @@ public:
       // reset() for spread < 0, resetSpread() for DEFAULT, else
       // resetSpread(spread, spread)
       const int DEFAULT = 1000;
-      auto restart = [&](EksString* t, int spread){
+      auto restart = [&](KarplusStrongString* t, int spread){
         if(spread < 0)
           t->reset();
         else if(spread == DEFAULT)
@@ -989,7 +989,7 @@ public:
           t->resetSpread(spread, spread);
       };
       // the next note on t after its reset: y, n samples
-      auto note = [&](EksString* t, int spread, int how, float* y){
+      auto note = [&](KarplusStrongString* t, int spread, int how, float* y){
         restart(t, spread);
         if(how != SAME && how != BOW && how != TAP){
           t->setDecay(3);
@@ -1043,8 +1043,8 @@ public:
             // the first block zeroes its reads, not the line
             size_t zl = zeros(lines[1]->getData(), lines[1]->getSize());
             size_t zp = zeros(picks[1]->getData(), picks[1]->getSize());
-            CHECK(zl <= 64 * EksString::SPREAD + 128);
-            CHECK(zp <= 64 * EksString::SPREAD + 128);
+            CHECK(zl <= 64 * KarplusStrongString::SPREAD + 128);
+            CHECK(zp <= 64 * KarplusStrongString::SPREAD + 128);
             debugMessage("resetSpread: samples zeroed by the 20 Hz note's first block, loop and pick line", (float)zl, (float)zp);
           }
           // 4096-float lines clean within 3 blocks of 32 a tick() at a time
@@ -1093,19 +1093,19 @@ public:
       delete[] in;
       delete[] ya;
       delete[] yb;
-      EksString::destroy(s[0]);
-      EksString::destroy(s[1]);
+      KarplusStrongString::destroy(s[0]);
+      KarplusStrongString::destroy(s[1]);
     }
 
     {
-      TEST("EksStringBank: the sum of its strings; the tuned string rings on");
+      TEST("KarplusStrongStringBank: the sum of its strings; the tuned string rings on");
       const float freqs[] = {220, 293.66f, 311.13f};
-      EksStringBank* bank = EksStringBank::create(SR, 3, 20, 64);
-      EksString* single[3];
+      KarplusStrongStringBank* bank = KarplusStrongStringBank::create(SR, 3, 20, 64);
+      KarplusStrongString* single[3];
       for(int k = 0; k < 3; ++k){
         bank->getString(k)->setFrequency(freqs[k]);
         bank->getString(k)->setDecay(2);
-        single[k] = EksString::create(SR, 20);
+        single[k] = KarplusStrongString::create(SR, 20);
         single[k]->setFrequency(freqs[k]);
         single[k]->setDecay(2);
       }
@@ -1154,21 +1154,21 @@ public:
       delete[] feed;
       delete[] tmp;
       for(int k = 0; k < 3; ++k)
-        EksString::destroy(single[k]);
-      EksStringBank::destroy(bank);
+        KarplusStrongString::destroy(single[k]);
+      KarplusStrongStringBank::destroy(bank);
     }
 
     {
       // last: a regression here hangs
-      TEST("EksStringBank: a maxBlock of 0 is taken as 1");
-      EksStringBank* bank = EksStringBank::create(SR, 2, 20, 0);
+      TEST("KarplusStrongStringBank: a maxBlock of 0 is taken as 1");
+      KarplusStrongStringBank* bank = KarplusStrongStringBank::create(SR, 2, 20, 0);
       bank->getString(0)->setFrequency(220);
       bank->getString(0)->pluck(1);
       float y[64];
       bank->process(nullptr, y, 64);
       CHECK(bounded(y, 64));
       CHECK(peakOf(y, 64) > 0.01f);
-      EksStringBank::destroy(bank);
+      KarplusStrongStringBank::destroy(bank);
     }
   }
 };

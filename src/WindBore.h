@@ -106,7 +106,7 @@
  * at w0 is computed exactly; z^-M takes the integer part of the rest and
  * the allpass the fraction, D in [0.5, 1.5), its coefficient from
  * eta = sin(w0 (1 - D) / 2) / sin(w0 (1 + D) / 2), exact at w0 (Jaffe and
- * Smith 1983, as in EksString.h). The reed's reflection and the jet at
+ * Smith 1983, as in KarplusStrongString.h). The reed's reflection and the jet at
  * half a period add no phase at w0, so a self-sustained oscillation, which
  * holds the loop gain at 1 there, sits on f0; a jet ratio other than 0.5
  * pulls the pitch, as a player's lip does. What is left comes from the
@@ -124,7 +124,7 @@
  * (D passing 0.5 or 1.5, as the frequency, brightness or excitation move)
  * recomputes the allpass's state as if it had always run at the new delay
  * and coefficient, over the last WARM samples at the read point (as
- * EksString.h does), so the total delay is continuous and a held note can
+ * KarplusStrongString.h does), so the total delay is continuous and a held note can
  * glide. The jet delay ramps to its new length over a process() call, and
  * a pressure set by setPressure() ramps from the last one over the call.
  *

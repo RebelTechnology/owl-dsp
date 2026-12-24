@@ -1,9 +1,9 @@
 #include "TestPatch.hpp"
-#include "ModalBank.h"
+#include "ModalResonatorBank.h"
 #include "RandomLFO.h"
 
 /*
- * Unit test for ModalBank (ModalBank.h).
+ * Unit test for ModalResonatorBank (ModalResonatorBank.h).
  *
  * Each mode's frequency and T60, measured from the impulse response (zero
  * crossings; the energy drop between two windows), are within 1% of the set
@@ -15,13 +15,13 @@
  * in-place processing matches. Ramped calls (table and count changes) are
  * the sum of one-mode banks to within rounding.
  */
-class ModalBankTestPatch : public TestPatch {
+class ModalResonatorBankTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
 
   // Impulse of amplitude a into the bank, n samples of the left output, in
   // blocks of len
-  static void impulse(ModalBank* bank, float* y, size_t n, size_t len = 32, float a = 1){
+  static void impulse(ModalResonatorBank* bank, float* y, size_t n, size_t len = 32, float a = 1){
     float* in = new float[len];
     float* r = new float[len];
     for(size_t i = 0; i < n; i += len){
@@ -88,13 +88,13 @@ public:
     return farCount ? near / far : 0;
   }
 
-  ModalBankTestPatch(){
+  ModalResonatorBankTestPatch(){
     {
-      TEST("ModalBank: mode frequency, T60 and amplitude within 1%");
+      TEST("ModalResonatorBank: mode frequency, T60 and amplitude within 1%");
       const float f[] = {30, 110, 440, 1000, 3300, 7000, 12000, 19000};
       const float t60[] = {6, 3, 2, 1.5f, 0.8f, 0.5f, 0.3f, 0.25f};
       const size_t modes = sizeof(f) / sizeof(f[0]);
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       double worstF = 0, worstT = 0, worstA = 0;
       for(size_t k = 0; k < modes; ++k){
         for(size_t j = 0; j < modes; ++j)
@@ -124,10 +124,10 @@ public:
       CHECK(worstT < 0.01);
       CHECK(worstA < 0.01);
       debugMessage("worst f, t60, amplitude error", (float)worstF, (float)worstT, (float)worstA);
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
     {
-      TEST("ModalBank: long T60s (30, 100, 300 s) within 1%");
+      TEST("ModalResonatorBank: long T60s (30, 100, 300 s) within 1%");
       // r is within a few float steps of 1 here: a float r alone is up to
       // 12% off at 229 s. Energy over a second at 1 s and after 0.6 T60
       // (36 dB down): equal windows of an exponential decay, so the ratio
@@ -139,7 +139,7 @@ public:
       double worst = 0;
       for(float tk : t60){
         for(float fk : f){
-          ModalBank* bank = ModalBank::create(SR, 1);
+          ModalResonatorBank* bank = ModalResonatorBank::create(SR, 1);
           bank->setMode(0, fk, tk, 1, 1, 0);
           bank->reset();
           const size_t from = (size_t)SR, to = from + (size_t)(0.6f * tk * SR);
@@ -161,14 +161,14 @@ public:
           if(err > 0.01)
             debugMessage("long T60: f, set, measured", fk, tk, (float)tm);
           worst = max(worst, err);
-          ModalBank::destroy(bank);
+          ModalResonatorBank::destroy(bank);
         }
       }
       CHECK(worst < 0.01);
       debugMessage("long T60 (30-300 s): worst error", (float)worst);
     }
     {
-      TEST("ModalBank: lossless modes hold their level for 10 minutes");
+      TEST("ModalResonatorBank: lossless modes hold their level for 10 minutes");
       // single-precision rounding moves the level of a lossless mode a
       // little. At a simple fraction of the rate (16 kHz is 1/3, 7680 Hz
       // 4/25, 15 kHz 5/16) the rounding errors repeat with the phase and add
@@ -188,7 +188,7 @@ public:
       float x[len], y[len], r[len];
       double worstDrift = 0, worstPeak = 0;
       for(size_t k = 0; k < modes; ++k){
-        ModalBank* bank = ModalBank::create(SR, 1);
+        ModalResonatorBank* bank = ModalResonatorBank::create(SR, 1);
         bank->setMode(0, f[k], 0, 1, 1, 1);
         bank->reset();
         const double e = 2 * sinf((float)M_PI * f[k] / SR);
@@ -217,15 +217,15 @@ public:
         CHECK(fabs(first - 1) < 0.01);
         worstDrift = max(worstDrift, fabs(drift));
         worstPeak = max<double>(worstPeak, 20 * log10(whole / first));
-        ModalBank::destroy(bank);
+        ModalResonatorBank::destroy(bank);
       }
       debugMessage("lossless, 10 min: worst drift, worst level over the first second's (dB)",
                    (float)worstDrift, (float)worstPeak);
     }
     {
-      TEST("ModalBank: bounded under full-scale noise at every T60");
+      TEST("ModalResonatorBank: bounded under full-scale noise at every T60");
       const size_t modes = 64;
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       RandomSource rng(3);
       for(size_t k = 0; k < modes; ++k){
         float t = k % 4 == 0 ? 0 : 0.1f * (k + 1);
@@ -250,12 +250,12 @@ public:
       // a resonator's state is bounded by its input's sum over the decay;
       // here a lossless mode's amplitude random-walks: sqrt(N) for N inputs
       CHECK(top < sqrt(SR) * 4);
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
     {
-      TEST("ModalBank: a whole-table change leaves no step");
+      TEST("ModalResonatorBank: a whole-table change leaves no step");
       const size_t modes = 16, len = 32;
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       ModalMode a[modes], b[modes];
       for(size_t k = 0; k < modes; ++k){
         a[k] = {60.0f + 97 * k, 0, 1, 1.0f / modes, 0.5f / modes};
@@ -291,12 +291,12 @@ public:
       delete[] y;
       delete[] yr;
       delete[] z;
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
     {
-      TEST("ModalBank: a smaller mode count fades the dropped modes out");
+      TEST("ModalResonatorBank: a smaller mode count fades the dropped modes out");
       const size_t modes = 8, len = 32;
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       for(size_t k = 0; k < modes; ++k)
         bank->setMode(k, 200.0f + 150 * k, 0, 1, 0.1f, 0.1f);
       CHECK_EQUAL(bank->getModeCount(), modes);
@@ -315,7 +315,7 @@ public:
       CHECK(stepRatio(y, n, at, len) < 1.5);
       CHECK_EQUAL(bank->getModeCount(), (size_t)3);
       // the remaining output is the three modes alone
-      ModalBank* ref = ModalBank::create(SR, 3);
+      ModalResonatorBank* ref = ModalResonatorBank::create(SR, 3);
       for(size_t k = 0; k < 3; ++k)
         ref->setMode(k, 200.0f + 150 * k, 0, 1, 0.1f, 0.1f);
       ref->reset();
@@ -334,17 +334,17 @@ public:
       CHECK(fabsf(y1 - z[len - 1]) < 1e-5);
       delete[] y;
       delete[] z;
-      ModalBank::destroy(bank);
-      ModalBank::destroy(ref);
+      ModalResonatorBank::destroy(bank);
+      ModalResonatorBank::destroy(ref);
     }
     {
-      TEST("ModalBank: steady output does not depend on the block length; in place");
+      TEST("ModalResonatorBank: steady output does not depend on the block length; in place");
       const size_t modes = 9, n = 3000;
       float* ref = new float[n];
       float* y = new float[n];
       const size_t lens[] = {32, 1, 7, 128, 500};
       for(size_t li = 0; li < sizeof(lens) / sizeof(lens[0]); ++li){
-        ModalBank* bank = ModalBank::create(SR, modes);
+        ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
         for(size_t k = 0; k < modes; ++k)
           bank->setMode(k, 100.0f + 777 * k, 0.5f + k, 1, 0.2f, 0.1f);
         bank->reset();
@@ -355,10 +355,10 @@ public:
             diff = max(diff, (double)fabsf(y[i] - ref[i]));
           CHECK(diff == 0);
         }
-        ModalBank::destroy(bank);
+        ModalResonatorBank::destroy(bank);
       }
       // in place: the input buffer is the left output
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       for(size_t k = 0; k < modes; ++k)
         bank->setMode(k, 100.0f + 777 * k, 0.5f + k, 1, 0.2f, 0.1f);
       bank->reset();
@@ -375,10 +375,10 @@ public:
       CHECK(diff == 0);
       delete[] ref;
       delete[] y;
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
     {
-      TEST("ModalBank: processMono is process()'s left output, ramps and in place too");
+      TEST("ModalResonatorBank: processMono is process()'s left output, ramps and in place too");
       const size_t modes = 9, n = 4000, block = 50;
       float* in = new float[n];
       float* left = new float[n];
@@ -389,9 +389,9 @@ public:
         seed = seed * 1664525u + 1013904223u;
         in[i] = (int32_t)seed * (1.0f / 2147483648.0f);
       }
-      ModalBank* a = ModalBank::create(SR, modes);
-      ModalBank* b = ModalBank::create(SR, modes);
-      for(ModalBank* bank : {a, b}){
+      ModalResonatorBank* a = ModalResonatorBank::create(SR, modes);
+      ModalResonatorBank* b = ModalResonatorBank::create(SR, modes);
+      for(ModalResonatorBank* bank : {a, b}){
         for(size_t k = 0; k < modes; ++k)
           bank->setMode(k, 100.0f + 531 * k, 0.3f + k, 0.01f, 0.2f, 0.7f);
         bank->reset();
@@ -399,7 +399,7 @@ public:
       for(size_t i = 0; i < n; i += block){
         if(i == 1000 || i == 2500){
           // a ramped block, and a smaller count whose dropped modes fade
-          for(ModalBank* bank : {a, b}){
+          for(ModalResonatorBank* bank : {a, b}){
             for(size_t k = 0; k < modes; ++k)
               bank->setMode(k, 150.0f + 401 * k, 1.0f + k, 0.02f, 0.5f, 0.1f);
             if(i == 2500)
@@ -419,14 +419,14 @@ public:
       delete[] left;
       delete[] right;
       delete[] mono;
-      ModalBank::destroy(a);
-      ModalBank::destroy(b);
+      ModalResonatorBank::destroy(a);
+      ModalResonatorBank::destroy(b);
     }
     {
       // A one-mode bank runs its mode alone, one mode at a time as a ramped
       // call did before modes went in pairs there: the bank is their sum, to
       // within the rounding of the sum's order
-      TEST("ModalBank: ramped calls are the sum of one-mode banks");
+      TEST("ModalResonatorBank: ramped calls are the sum of one-mode banks");
       const size_t modes = 11, n = 6000;
       float* in = new float[n];
       uint32_t seed = 777;
@@ -448,10 +448,10 @@ public:
       const size_t blocks[] = {32, 7, 100};
       for(size_t block : blocks){
         for(int mono = 0; mono < 2; ++mono){
-          ModalBank* bank = ModalBank::create(SR, modes);
-          ModalBank* one[modes];
+          ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
+          ModalResonatorBank* one[modes];
           for(size_t k = 0; k < modes; ++k)
-            one[k] = ModalBank::create(SR, 1);
+            one[k] = ModalResonatorBank::create(SR, 1);
           // each change at a block: a table, a smaller count, the count back
           auto change = [&](size_t j){
             if(j % 3 == 1){
@@ -507,9 +507,9 @@ public:
           CHECK(diff < 4e-6 * p);
           if(!(diff < 4e-6 * p))
             debugMessage("ramped: block, mono, difference of peak", (float)block, (float)mono, (float)(diff / p));
-          ModalBank::destroy(bank);
+          ModalResonatorBank::destroy(bank);
           for(size_t k = 0; k < modes; ++k)
-            ModalBank::destroy(one[k]);
+            ModalResonatorBank::destroy(one[k]);
         }
       }
       delete[] in;
@@ -521,10 +521,10 @@ public:
       delete[] yr;
     }
     {
-      TEST("ModalBank: setPlate gives the thin-plate modes");
+      TEST("ModalResonatorBank: setPlate gives the thin-plate modes");
       PlateModel p;
       const size_t modes = 200;
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       size_t got = bank->setPlate(p);
       CHECK_EQUAL(got, modes);
       CHECK_EQUAL(bank->getModeCount(), modes);
@@ -553,8 +553,8 @@ public:
       // the 200th mode is below the 201st: a whole set of the lowest
       CHECK(bank->getFrequency(modes - 1) <= all[modes]);
       // T60 law: t60Low at DC, t60High at highFrequency
-      CHECK_CLOSE(ModalBank::getPlateT60(p, 0), p.t60Low, 1e-4);
-      CHECK_CLOSE(ModalBank::getPlateT60(p, p.highFrequency), p.t60High, 1e-4);
+      CHECK_CLOSE(ModalResonatorBank::getPlateT60(p, 0), p.t60Low, 1e-4);
+      CHECK_CLOSE(ModalResonatorBank::getPlateT60(p, p.highFrequency), p.t60High, 1e-4);
       double t = bank->getT60(modes - 1), fk = bank->getFrequency(modes - 1);
       double s0 = 6.907755 / p.t60Low;
       double s2 = (6.907755 / p.t60High - s0) / (p.highFrequency * p.highFrequency);
@@ -584,11 +584,11 @@ public:
       CHECK(pk > 1e-4 && pk < 10);
       delete[] y;
       delete[] all;
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
     {
       TEST("degenerate plates, NaN input and settings");
-      ModalBank* bank = ModalBank::create(SR, 64);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, 64);
       // not constants -ffast-math may fold
       volatile float notANumber = NAN, infinity = INFINITY;
       const float nan = notANumber, inf = infinity;
@@ -631,7 +631,7 @@ public:
       bank->process(in, L, R, 64);
       CHECK(finite(L, 64) && finite(R, 64));
       delete[] y;
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
   }
 };

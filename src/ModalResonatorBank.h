@@ -1,5 +1,5 @@
-#ifndef __ModalBank_h__
-#define __ModalBank_h__
+#ifndef __ModalResonatorBank_h__
+#define __ModalResonatorBank_h__
 
 #include <stdint.h>
 #include <string.h>
@@ -7,7 +7,7 @@
 #include "owlmath.h"
 #include "FloatArray.h"
 
-/** One mode of a ModalBank: frequency (Hz), T60 (s; <= 0 for no decay),
+/** One mode of a ModalResonatorBank: frequency (Hz), T60 (s; <= 0 for no decay),
  * input gain and left and right output gains. */
 struct ModalMode {
   float frequency;
@@ -19,7 +19,7 @@ struct ModalMode {
 
 /**
  * A Kirchhoff thin plate, simply supported on all four edges, for
- * ModalBank::setPlate(). Its modes (Leissa 1969) are
+ * ModalResonatorBank::setPlate(). Its modes (Leissa 1969) are
  *
  *   f_mn = (pi / 2) sqrt(D / (rho h)) ((m / Lx)^2 + (n / Ly)^2),
  *   D = E h^3 / (12 (1 - nu^2)),   m, n = 1, 2, ...
@@ -101,7 +101,7 @@ struct PlateModel {
  * mode to the plate's mode of the same rank): call them on a change, not
  * every block.
  */
-class ModalBank {
+class ModalResonatorBank {
 public:
   static constexpr size_t CHUNK = 32;
   static constexpr float MAX_FREQUENCY = 0.49f; // of fs
@@ -289,10 +289,10 @@ private:
   }
 
 public:
-  ModalBank(const ModalBank&) = delete;
-  ModalBank& operator=(const ModalBank&) = delete;
+  ModalResonatorBank(const ModalResonatorBank&) = delete;
+  ModalResonatorBank& operator=(const ModalResonatorBank&) = delete;
 
-  ModalBank(float sr, size_t size, Resonator* res, Target* target, ModalMode* modes):
+  ModalResonatorBank(float sr, size_t size, Resonator* res, Target* target, ModalMode* modes):
     sr(sr), size(size), count(0), active(0), phase(0), changed(false), res(res), target(target), modes(modes) {
     for(size_t i = 0; i < size; ++i){
       modes[i] = {0, 0, 0, 0, 0};
@@ -562,15 +562,15 @@ public:
             std::min(input.getSize(), std::min(left.getSize(), right.getSize())));
   }
 
-  static ModalBank* create(float sr, size_t modes){
+  static ModalResonatorBank* create(float sr, size_t modes){
     // the per-sample data first, so that it takes the fastest heap segment
     Resonator* res = new Resonator[modes];
     Target* target = new Target[modes];
     ModalMode* table = new ModalMode[modes];
-    return new ModalBank(sr, modes, res, target, table);
+    return new ModalResonatorBank(sr, modes, res, target, table);
   }
 
-  static void destroy(ModalBank* obj){
+  static void destroy(ModalResonatorBank* obj){
     delete[] obj->res;
     delete[] obj->target;
     delete[] obj->modes;
@@ -578,4 +578,4 @@ public:
   }
 };
 
-#endif // __ModalBank_h__
+#endif // __ModalResonatorBank_h__

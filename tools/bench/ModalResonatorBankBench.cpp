@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: ModalBank (ModalBank.h) at block size 32 and 128,
+ * Host micro-benchmark: ModalResonatorBank (ModalResonatorBank.h) at block size 32 and 128,
  * mono in, stereo out, for 16 to 1024 modes: steady; a ramped call alone
  * (setModeCount() before every block: a ramp to the same targets, no
  * design); with a table change every block (setModes()' design, then the
@@ -10,7 +10,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/ModalBankBench
+ *   make bench && build/native/bench/ModalResonatorBankBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "ModalBank.h"
+#include "ModalResonatorBank.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -70,7 +70,7 @@ int main(){
     for(size_t i = 0; i < block; ++i)
       in[i] = (float)((i * 7919) % 113) / 113.0f - 0.5f;
     for(size_t modes : counts){
-      ModalBank* bank = ModalBank::create(SR, modes);
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
       ModalMode* a = new ModalMode[modes];
       ModalMode* b = new ModalMode[modes];
       table(a, modes, 1);
@@ -120,12 +120,12 @@ int main(){
       printf("%-6zu %-6zu %-8s %12.3f %16.2f\n", modes, block, "rmono", rampedMono.ns, rampedMono.cycles);
       delete[] a;
       delete[] b;
-      ModalBank::destroy(bank);
+      ModalResonatorBank::destroy(bank);
     }
   }
 
   const size_t modes = 1024;
-  ModalBank* bank = ModalBank::create(SR, modes);
+  ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
   ModalMode* a = new ModalMode[modes];
   table(a, modes, 1);
   const long designs = 200;
@@ -148,6 +148,6 @@ int main(){
   printf("setPlate: %zu modes, %.1f to %.1f Hz\n", bank->getModeCount(),
          bank->getFrequency(0), bank->getFrequency(bank->getModeCount() - 1));
   delete[] a;
-  ModalBank::destroy(bank);
+  ModalResonatorBank::destroy(bank);
   return 0;
 }

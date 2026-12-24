@@ -1,5 +1,5 @@
-#ifndef __EksString_h__
-#define __EksString_h__
+#ifndef __KarplusStrongString_h__
+#define __KarplusStrongString_h__
 
 #include <stdint.h>
 #include <string.h>
@@ -123,7 +123,7 @@
  * pick-position line of half its length, each rounded up to a power of
  * two; nothing is allocated while processing.
  */
-class EksString {
+class KarplusStrongString {
 public:
   static constexpr float MAX_PICK_DIRECTION = 0.95f;
   static constexpr float MAX_RHO = 0.999999f;
@@ -497,10 +497,10 @@ private:
   }
 
 public:
-  EksString(const EksString&) = delete;
-  EksString& operator=(const EksString&) = delete;
+  KarplusStrongString(const KarplusStrongString&) = delete;
+  KarplusStrongString& operator=(const KarplusStrongString&) = delete;
 
-  EksString(float sr, DelayLine<NO_INTERPOLATION>* line, DelayLine<HERMITE_INTERPOLATION>* pick)
+  KarplusStrongString(float sr, DelayLine<NO_INTERPOLATION>* line, DelayLine<HERMITE_INTERPOLATION>* pick)
     : line(line), pick(pick), sr(sr) {
     // up to fs / 4: past it the allpass's tuning range runs out
     minPeriod = 4;
@@ -955,15 +955,15 @@ public:
   }
 
   /** A string down to minFrequency Hz */
-  static EksString* create(float sr, float minFrequency = 20){
+  static KarplusStrongString* create(float sr, float minFrequency = 20){
     size_t n = (size_t)ceilf(sr / std::max(minFrequency, 1.0f)) + 8 + WARM;
     DelayLine<NO_INTERPOLATION>* line = DelayLine<NO_INTERPOLATION>::create(n);
     // half the longest period the rounded-up line allows, read a chunk at a time
     DelayLine<HERMITE_INTERPOLATION>* pick = DelayLine<HERMITE_INTERPOLATION>::create(line->getSize() / 2 + CHUNK + 4);
-    return new EksString(sr, line, pick);
+    return new KarplusStrongString(sr, line, pick);
   }
 
-  static void destroy(EksString* obj){
+  static void destroy(KarplusStrongString* obj){
     DelayLine<NO_INTERPOLATION>::destroy(obj->line);
     DelayLine<HERMITE_INTERPOLATION>::destroy(obj->pick);
     delete obj;
@@ -974,14 +974,14 @@ public:
  * A bank of sympathetic strings: every string takes the same input, scaled
  * by the coupling, and the bank's output is their sum times the output
  * gain. Strings that share partials with the input ring on after it stops;
- * the rest stay quiet. Each string is an EksString, set through
+ * the rest stay quiet. Each string is an KarplusStrongString, set through
  * getString(); pluck one to play it directly. Memory: create() takes
  * count strings and two buffers of maxBlock floats; longer process() calls
  * run in maxBlock chunks.
  */
-class EksStringBank {
+class KarplusStrongStringBank {
 private:
-  EksString** strings;
+  KarplusStrongString** strings;
   size_t count;
   float* feed;
   float* tmp;
@@ -989,18 +989,18 @@ private:
   float coupling = 1;
   float gain = 1;
 
-  EksStringBank(EksString** strings, size_t count, float* feed, float* tmp, size_t maxBlock)
+  KarplusStrongStringBank(KarplusStrongString** strings, size_t count, float* feed, float* tmp, size_t maxBlock)
     : strings(strings), count(count), feed(feed), tmp(tmp), maxBlock(maxBlock) {}
 
 public:
-  EksStringBank(const EksStringBank&) = delete;
-  EksStringBank& operator=(const EksStringBank&) = delete;
+  KarplusStrongStringBank(const KarplusStrongStringBank&) = delete;
+  KarplusStrongStringBank& operator=(const KarplusStrongStringBank&) = delete;
 
   size_t getSize() const {
     return count;
   }
 
-  EksString* getString(size_t i){
+  KarplusStrongString* getString(size_t i){
     return strings[i];
   }
 
@@ -1040,17 +1040,17 @@ public:
     }
   }
 
-  static EksStringBank* create(float sr, size_t count, float minFrequency = 20, size_t maxBlock = 128){
+  static KarplusStrongStringBank* create(float sr, size_t count, float minFrequency = 20, size_t maxBlock = 128){
     maxBlock = std::max(maxBlock, (size_t)1);
-    EksString** strings = new EksString*[count];
+    KarplusStrongString** strings = new KarplusStrongString*[count];
     for(size_t k = 0; k < count; ++k)
-      strings[k] = EksString::create(sr, minFrequency);
-    return new EksStringBank(strings, count, new float[maxBlock], new float[maxBlock], maxBlock);
+      strings[k] = KarplusStrongString::create(sr, minFrequency);
+    return new KarplusStrongStringBank(strings, count, new float[maxBlock], new float[maxBlock], maxBlock);
   }
 
-  static void destroy(EksStringBank* obj){
+  static void destroy(KarplusStrongStringBank* obj){
     for(size_t k = 0; k < obj->count; ++k)
-      EksString::destroy(obj->strings[k]);
+      KarplusStrongString::destroy(obj->strings[k]);
     delete[] obj->strings;
     delete[] obj->feed;
     delete[] obj->tmp;
@@ -1058,4 +1058,4 @@ public:
   }
 };
 
-#endif // __EksString_h__
+#endif // __KarplusStrongString_h__
