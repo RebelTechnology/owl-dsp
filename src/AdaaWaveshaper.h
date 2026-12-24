@@ -130,48 +130,7 @@ public:
     process(input.getData(), output.getData(), std::min(input.getSize(), output.getSize()));
   }
 
-  void process(const float* input, float* output, size_t len){
-    if(!adaa){
-      if(len)
-        x1 = input[len - 1];
-      switch(curve){
-      case TANH:
-        for(size_t i = 0; i < len; ++i)
-          output[i] = tanhf(input[i]);
-        break;
-      case HARD_CLIP:
-        for(size_t i = 0; i < len; ++i)
-          output[i] = clip(input[i]);
-        break;
-      default:
-        for(size_t i = 0; i < len; ++i)
-          output[i] = lut(input[i]);
-        break;
-      }
-      return;
-    }
-    switch(curve){
-    case TANH: {
-      // meanTanh, with each sample's log term carried to the next
-      float b = x1, lb = logTerm(b);
-      for(size_t i = 0; i < len; ++i){
-        float a = input[i], la = logTerm(a), d = a - b;
-        output[i] = fabsf(d) < EPSILON ? tanhf(0.5f * (a + b))
-          : ((fabsf(a) - fabsf(b)) + (la - lb)) / d;
-        b = a;
-        lb = la;
-      }
-      x1 = b;
-      break;
-    }
-    case HARD_CLIP:
-      run(input, output, len, [](const AdaaWaveshaper*, float a, float b){ return meanClip(a, b); });
-      break;
-    default:
-      run(input, output, len, [](const AdaaWaveshaper* p, float a, float b){ return p->meanLut(a, b); });
-      break;
-    }
-  }
+  void process(const float* input, float* output, size_t len);
 
   static float clip(float x){
     return x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x;
@@ -229,42 +188,22 @@ public:
   }
 
   /** TANH or HARD_CLIP */
-  static AdaaWaveshaper* create(Curve curve = TANH){
-    return new AdaaWaveshaper(curve);
-  }
+  static AdaaWaveshaper* create(Curve curve = TANH);
 
   /**
    * LUT: f at size >= 2 evenly spaced points over [-range, range]; a
    * shorter table is held flat at its last point (0 for none), a range
    * that is not positive is 1
    */
-  static AdaaWaveshaper* create(const float* table, size_t size, float range){
-    AdaaWaveshaper* obj = new AdaaWaveshaper(TANH);
-    obj->allocate(size, range);
-    for(int i = 0; i < obj->n; ++i)
-      obj->f[i] = (size_t)i < size ? table[i] : size ? table[size - 1] : 0.0f;
-    obj->integrate();
-    return obj;
-  }
+  static AdaaWaveshaper* create(const float* table, size_t size, float range);
 
   /**
    * LUT: function sampled at size >= 2 evenly spaced points over [-range,
    * range] (a size below 2 is 2, a range that is not positive is 1)
    */
-  static AdaaWaveshaper* create(float (*function)(float), size_t size, float range){
-    AdaaWaveshaper* obj = new AdaaWaveshaper(TANH);
-    obj->allocate(size, range);
-    for(int i = 0; i < obj->n; ++i)
-      obj->f[i] = function(obj->node(i));
-    obj->integrate();
-    return obj;
-  }
+  static AdaaWaveshaper* create(float (*function)(float), size_t size, float range);
 
-  static void destroy(AdaaWaveshaper* obj){
-    delete[] obj->f;
-    delete[] obj->F;
-    delete obj;
-  }
+  static void destroy(AdaaWaveshaper* obj);
 
 private:
   Curve curve;
@@ -277,35 +216,11 @@ private:
   float R = 0.0f, h = 0.0f, invh = 0.0f;
 
   template<class M>
-  void run(const float* input, float* output, size_t len, M m){
-    float b = x1;
-    for(size_t i = 0; i < len; ++i){
-      float a = input[i];
-      output[i] = m(this, a, b);
-      b = a;
-    }
-    x1 = b;
-  }
+  void run(const float* input, float* output, size_t len, M m);
 
-  void allocate(size_t size, float range){
-    curve = LUT;
-    n = size < 2 ? 2 : (int)size;
-    R = range > 0.0f ? range : 1.0f; // NaN too
-    h = 2.0f * R / (n - 1);
-    invh = 1.0f / h;
-    f = new float[n];
-    F = new float[n];
-  }
+  void allocate(size_t size, float range);
 
-  // exact for the linear interpolation: the trapezoid rule, in double
-  void integrate(){
-    double sum = 0.0;
-    F[0] = 0.0f;
-    for(int i = 1; i < n; ++i){
-      sum += 0.5 * (double)h * ((double)f[i - 1] + (double)f[i]);
-      F[i] = (float)sum;
-    }
-  }
+  void integrate();
 
   float node(size_t i) const {
     return -R + i * h;
