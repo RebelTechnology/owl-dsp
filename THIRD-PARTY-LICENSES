@@ -11,8 +11,8 @@ reproduced below as distributed with it.
   third_party/kissfft/, the FFT of the native and web builds
 - msfa, Music Synthesizer for Android (Raph Levien; Copyright 2012 and 2013
   Google Inc., Apache License 2.0)
-  src/FmVoice.h ports its DX7 envelope, level, velocity, keyboard-scaling and LFO
-  laws and their tables, in float
+  src/FmVoice.h and src/FmVoice.cpp port its DX7 envelope, level, velocity,
+  keyboard-scaling and LFO laws and their tables, in float
 
 
 --------------------------------------------------------------------------------
@@ -61,16 +61,16 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 --------------------------------------------------------------------------------
-msfa, Music Synthesizer for Android (src/FmVoice.h)
+msfa, Music Synthesizer for Android (src/FmVoice.h, src/FmVoice.cpp)
 --------------------------------------------------------------------------------
 
 Copyright 2012 Google Inc.
 Copyright 2013 Google Inc.
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not
-use these files except in compliance with the License. src/FmVoice.h ports
-msfa's laws and tables, changed: in float, and with the changes its comments
-describe.
+use these files except in compliance with the License. src/FmVoice.h and
+src/FmVoice.cpp port msfa's laws and tables, changed: in float, and with the
+changes their comments describe.
 
 
                                  Apache License

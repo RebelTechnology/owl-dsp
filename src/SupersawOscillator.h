@@ -138,123 +138,28 @@ private:
     return mode == JP ? VOICES : MAX_VOICES;
   }
 
-  void randomisePhases(int from, int to){
-    for(int k = from; k < to; ++k)
-      osc[k]->setPhase(rng.nextFloat() * float(2 * M_PI));
-  }
 
-  static uint32_t driftSeed(uint32_t seed, int k){
-    // the JP voices keep their seeds; the two extra saws' stay clear of
-    // the next seed's
-    return k < VOICES ? seed * VOICES + k : 0x80000000u ^ (seed * 2 + (k - VOICES));
-  }
+  void randomisePhases(int from, int to);
+  static uint32_t driftSeed(uint32_t seed, int k);
 
   float cutoff(float f) const {
     return mode == VIRUS && subLevel > 0 ? 0.5f * f : f;
   }
 
   // every voice's gain, normalisation included
-  void targets(float* t) const {
-    if(mode == JP){
-      for(int k = 0; k < VOICES; ++k)
-        t[k] = getVoiceGain(k) * LEVEL;
-      return;
-    }
-    float power = 0;
-    for(int k = 0; k < VIRUS_SAWS; ++k){
-      t[k] = getVoiceGain(k);
-      power += t[k] * t[k];
-    }
-    const float norm = VIRUS_LEVEL / sqrtf(power * (1 + subLevel * subLevel));
-    for(int k = 0; k < VIRUS_SAWS; ++k){
-      t[k] *= norm;
-      t[VIRUS_SAWS + k] = subLevel * t[k];
-    }
-  }
-
+  void targets(float* t) const;
   // the TPT state-variable high-pass, Butterworth (k = sqrt 2), at fc
-  void filter(float* out, size_t n, float fc){
-    // |fc|: through-zero FM can take the frequency below 0, where g < 0 is unstable
-    const float g = tanf(float(M_PI) * std::min(std::max(fabsf(fc) / sr, 1e-5f), 0.49f));
-    const float k = 1.414213562f;
-    const float a = 1.0f / (1.0f + g * (g + k));
-    for(size_t i = 0; i < n; ++i){
-      float hp = (out[i] - (g + k) * s1 - s2) * a;
-      float v1 = g * hp;
-      float bp = v1 + s1;
-      s1 = bp + v1;
-      float v2 = g * bp;
-      s2 += 2 * v2;
-      out[i] = hp;
-    }
-  }
-
+  void filter(float* out, size_t n, float fc);
   // Voice k at frequency f added into out, its gain ramped from g0[k] by
   // inc[k] a sample; a voice silent over the chunk is skipped
-  void voice(float* out, size_t n, int k, float f, float* g0, const float* inc){
-    const float g = g0[k], d = inc[k];
-    if(g == 0){
-      if(d == 0)
-        return;
-      // back from silence: one sample's step to f, which BlepOscillator takes
-      // unramped, so the fade-in does not glide from the voice's last
-      // frequency
-      osc[k]->setFrequency(f);
-      osc[k]->generate(0.0f);
-    }
-    osc[k]->setFrequency(f);
-    const int len = n;
-    if(!osc[k]->mix(out, n, g, d)){
-      FloatArray tmp(buffer, n);
-      osc[k]->generate(tmp);
-      // the ramp's value computed at each sample, not accumulated, so the
-      // loop carries no dependency
-      for(int i = 0; i < len; ++i)
-        out[i] += (g + d * (i + 1)) * buffer[i];
-    }
-    g0[k] = g + d * len;
-  }
-
-  void chunk(float* out, size_t n, float* g0, const float* inc){
-    const int saws = mode == JP ? VOICES : VIRUS_SAWS;
-    float ratio[VIRUS_SAWS];
-    for(size_t i = 0; i < n; ++i)
-      out[i] = 0;
-    for(int k = 0; k < saws; ++k){
-      ratio[k] = getVoiceRatio(k);
-      if(driftCents > 0){
-        ratio[k] *= drift[k]->getPitchRatio();
-        drift[k]->advance(n);
-      }
-      voice(out, n, k, freq * ratio[k], g0, inc);
-    }
-    if(mode == VIRUS)
-      for(int k = 0; k < VIRUS_SAWS; ++k)
-        voice(out, n, VIRUS_SAWS + k, 0.5f * freq * ratio[k], g0, inc);
-  }
+  void voice(float* out, size_t n, int k, float f, float* g0, const float* inc);
+  void chunk(float* out, size_t n, float* g0, const float* inc);
 
 public:
-  SupersawOscillator(float sr, BlepOscillator** osc, Drift** drift, float* buffer, size_t bufferSize, uint32_t seed = 0)
-    : osc(osc), drift(drift), buffer(buffer), bufferSize(bufferSize), rng(seed), sr(sr) {
-    for(int k = 0; k < MAX_VOICES; ++k){
-      osc[k]->setWaveform(BlepOscillator::SAW);
-      gain[k] = 0;
-    }
-    for(int k = 0; k < VIRUS_SAWS; ++k)
-      drift[k]->setSeed(driftSeed(seed, k));
-    targets(gain);
-    randomisePhases(0, VOICES);
-  }
+  SupersawOscillator(float sr, BlepOscillator** osc, Drift** drift, float* buffer, size_t bufferSize, uint32_t seed = 0);
 
   /** The detune curve D(x), x in [0, 1] */
-  static float detuneCurve(float x){
-    x = std::clamp(x, 0.0f, 1.0f);
-    int i = 1;
-    while(i < CURVE_POINTS - 1 && x > CURVE_X[i])
-      ++i;
-    float t = (x - CURVE_X[i - 1]) / (CURVE_X[i] - CURVE_X[i - 1]);
-    return CURVE_D[i - 1] + t * (CURVE_D[i] - CURVE_D[i - 1]);
-  }
+  static float detuneCurve(float x);
   /** Szabo's centre gain at mix x */
   static float centreGain(float x){
     return -0.55366f * x + 0.99785f;
@@ -269,21 +174,7 @@ public:
     return std::clamp(1 + 8 * x - j, 0.0f, 1.0f);
   }
 
-  void setMode(Mode m){
-    if(m == mode)
-      return;
-    mode = m;
-    if(m == VIRUS){
-      if(phaseMode == RESET)
-        for(int k = VOICES; k < MAX_VOICES; ++k)
-          osc[k]->reset();
-      else
-        randomisePhases(VOICES, MAX_VOICES);
-    }else{
-      for(int k = VOICES; k < MAX_VOICES; ++k)
-        gain[k] = 0;
-    }
-  }
+  void setMode(Mode m);
   Mode getMode() const {
     return mode;
   }
@@ -292,13 +183,7 @@ public:
     return mode == JP ? VOICES : VIRUS_SAWS;
   }
 
-  void setSampleRate(float value){
-    sr = value;
-    for(int k = 0; k < MAX_VOICES; ++k)
-      osc[k]->setSampleRate(value);
-    for(int k = 0; k < VIRUS_SAWS; ++k)
-      drift[k]->setSampleRate(value);
-  }
+  void setSampleRate(float value);
   float getSampleRate() const {
     return sr;
   }
@@ -310,10 +195,7 @@ public:
     return freq;
   }
   /** Detune knob, 0 to 1, on Szabo's curve */
-  void setDetune(float x){
-    detune = std::clamp(x, 0.0f, 1.0f);
-    spread = detuneCurve(detune);
-  }
+  void setDetune(float x);
   float getDetune() const {
     return detune;
   }
@@ -354,11 +236,7 @@ public:
   }
   /** Voice k's gain in the output: saws 0 to getSawCount() - 1, then in
    * VIRUS the subs, VIRUS_SAWS + k for saw k's */
-  float getOutputGain(int k) const {
-    float t[MAX_VOICES];
-    targets(t);
-    return t[k];
-  }
+  float getOutputGain(int k) const;
   /** Voice k's BlepOscillator, as getOutputGain numbers them */
   BlepOscillator* getVoice(int k){
     return osc[k];
@@ -369,10 +247,7 @@ public:
   PhaseMode getPhaseMode() const {
     return phaseMode;
   }
-  void setQuality(BlepOscillator::Quality q){
-    for(int k = 0; k < MAX_VOICES; ++k)
-      osc[k]->setQuality(q);
-  }
+  void setQuality(BlepOscillator::Quality q);
   BlepOscillator::Quality getQuality() const {
     return osc[0]->getQuality();
   }
@@ -381,13 +256,7 @@ public:
   }
   /** Per-saw pitch drift bound in cents (0, the default, is off) and the
    * walks' rate in Hz (Drift::setRate) */
-  void setDrift(float cents, float rate = 0.5f){
-    driftCents = std::clamp(cents, 0.0f, Drift::MAX_CENTS);
-    for(int k = 0; k < VIRUS_SAWS; ++k){
-      drift[k]->setDetune(driftCents);
-      drift[k]->setRate(rate);
-    }
-  }
+  void setDrift(float cents, float rate = 0.5f);
   float getDrift() const {
     return driftCents;
   }
@@ -400,33 +269,17 @@ public:
     return highPass;
   }
   /** Restart the phase sequence and the drifts from this seed */
-  void setSeed(uint32_t seed){
-    rng.setSeed(seed);
-    for(int k = 0; k < VIRUS_SAWS; ++k)
-      drift[k]->setSeed(driftSeed(seed, k));
-  }
+  void setSeed(uint32_t seed);
   /** A note-on: sets the phases of the mode's voices as the phase mode says */
-  void trigger(){
-    if(phaseMode == RANDOM)
-      randomisePhases(0, voiceCount());
-    else if(phaseMode == RESET)
-      reset();
-  }
+  void trigger();
   /** Every voice to the phase (radians), not bandlimited */
-  void setPhase(float p){
-    for(int k = 0; k < MAX_VOICES; ++k)
-      osc[k]->setPhase(p);
-  }
+  void setPhase(float p);
   /** The centre voice's phase */
   float getPhase(){
     return osc[mode == JP ? CENTRE : VIRUS_CENTRE]->getPhase();
   }
   /** Every voice to phase 0, and the high-pass cleared */
-  void reset(){
-    for(int k = 0; k < MAX_VOICES; ++k)
-      osc[k]->reset();
-    s1 = s2 = 0;
-  }
+  void reset();
 
   /** One sample, the frequency scaled by (1 + fm); parameters apply at once */
   float generate(float fm){
@@ -468,46 +321,10 @@ public:
   float generate(){
     return generate(0.0f);
   }
-  void generate(FloatArray output){
-    float* out = output.getData();
-    size_t n = output.getSize();
-    if(n == 0)
-      return;
-    const int voices = voiceCount();
-    float target[MAX_VOICES];
-    float inc[MAX_VOICES];
-    targets(target);
-    for(int k = 0; k < voices; ++k)
-      inc[k] = (target[k] - gain[k]) / n;
-    for(size_t i = 0; i < n; i += bufferSize)
-      chunk(out + i, std::min(bufferSize, n - i), gain, inc);
-    for(int k = 0; k < voices; ++k)
-      gain[k] = target[k];
-    if(highPass)
-      filter(out, n, cutoff(freq));
-  }
+  void generate(FloatArray output);
 
-  static SupersawOscillator* create(float sr, size_t blockSize, uint32_t seed = 0){
-    blockSize = std::max(blockSize, (size_t)1);
-    BlepOscillator** osc = new BlepOscillator*[MAX_VOICES];
-    Drift** drift = new Drift*[VIRUS_SAWS];
-    for(int k = 0; k < MAX_VOICES; ++k)
-      osc[k] = BlepOscillator::create(sr);
-    for(int k = 0; k < VIRUS_SAWS; ++k)
-      drift[k] = Drift::create(sr);
-    float* buffer = new float[blockSize];
-    return new SupersawOscillator(sr, osc, drift, buffer, blockSize, seed);
-  }
-  static void destroy(SupersawOscillator* obj){
-    for(int k = 0; k < MAX_VOICES; ++k)
-      BlepOscillator::destroy(obj->osc[k]);
-    for(int k = 0; k < VIRUS_SAWS; ++k)
-      Drift::destroy(obj->drift[k]);
-    delete[] obj->osc;
-    delete[] obj->drift;
-    delete[] obj->buffer;
-    delete obj;
-  }
+  static SupersawOscillator* create(float sr, size_t blockSize, uint32_t seed = 0);
+  static void destroy(SupersawOscillator* obj);
 };
 
 #endif /* __HyperSaw_h__ */
