@@ -2,7 +2,6 @@
 #define __DrumVoices_h__
 
 #include <stdint.h>
-#include <string.h>
 #include "owlmath.h"
 #include "FloatArray.h"
 
@@ -111,11 +110,7 @@ struct DrumResonator {
   float x = 0, y = 0;
   float e = 0, r = 1, c = 1;
 
-  void setFrequency(float f, float sr){
-    float half = (float)M_PI * DrumGuard::clamp(f, 0.0f, 0.45f * sr) / sr;
-    e = 2 * sinf(half);
-    c = cosf(half);
-  }
+  void setFrequency(float f, float sr);
   void setDecay(float t60, float sr){
     r = DrumDecay::factor(t60, sr); // t60 <= 0: silent, as DrumDecay
   }
@@ -153,18 +148,8 @@ struct DrumBiquad {
   float g = 0, a1 = 0, a2 = 0;
   float x1 = 0, x2 = 0, y1 = 0, y2 = 0;
 
-  void setBandpass(float fc, float q, float sr){
-    float c, alpha;
-    prototype(fc, q, sr, c, alpha);
-    g = alpha / (1 + alpha);
-    poles(c, alpha);
-  }
-  void setHighpass(float fc, float q, float sr){
-    float c, alpha;
-    prototype(fc, q, sr, c, alpha);
-    g = 0.5f * (1 + c) / (1 + alpha);
-    poles(c, alpha);
-  }
+  void setBandpass(float fc, float q, float sr);
+  void setHighpass(float fc, float q, float sr);
   OWL_INLINE float bandpass(float x){
     float y = g * (x - x2) - a2 * y2 - a1 * y1;
     x2 = x1; x1 = x;
@@ -181,25 +166,14 @@ struct DrumBiquad {
     x1 = x2 = y1 = y2 = 0;
   }
 private:
-  static void prototype(float fc, float q, float sr, float& c, float& alpha){
-    float w = 2 * (float)M_PI * DrumGuard::clamp(fc, 1.0f, 0.49f * sr) / sr;
-    c = cosf(w);
-    alpha = sinf(w) * 0.5f / DrumGuard::clamp(q, 0.05f, 1e6f);
-  }
-  void poles(float c, float alpha){
-    float n = 1 / (1 + alpha);
-    a1 = -2 * c * n;
-    a2 = (1 - alpha) * n;
-  }
+  static void prototype(float fc, float q, float sr, float& c, float& alpha);
+  void poles(float c, float alpha);
 };
 
 /** One-pole lowpass, y += a (x - y) */
 struct DrumOnePole {
   float a = 1, y = 0;
-  void set(float fc, float sr){
-    fc = DrumGuard::clamp(fc, 0.0f, 0.49f * sr);
-    a = fc >= 0.49f * sr ? 1.0f : 1 - expf(-2 * (float)M_PI * fc / sr);
-  }
+  void set(float fc, float sr);
   OWL_INLINE float tick(float x){
     y += a * (x - y);
     return y;
@@ -230,16 +204,8 @@ struct DrumMath {
     return drive > 0 ? softclip((1 + 4 * drive) * x) * norm : x;
   }
   /** drive() over a block, in place */
-  static void drive(float* x, size_t n, float drive, float norm){
-    if(drive <= 0)
-      return;
-    const float g = 1 + 4 * drive;
-    for(size_t i = 0; i < n; ++i)
-      x[i] = softclip(g * x[i]) * norm;
-  }
-  static float driveNorm(float drive){
-    return drive > 0 ? 1 / softclip(1 + 4 * drive) : 1.0f;
-  }
+  static void drive(float* x, size_t n, float drive, float norm);
+  static float driveNorm(float drive);
   /** 2-point PolyBLEP residual at phase t for an increment dt (Valimaki and Huovilainen) */
   static OWL_INLINE float blep(float t, float dt){
     if(t < dt){
@@ -287,20 +253,9 @@ class BassDrum808 {
   float frequency = 56, decay = 0.8f, toneFrequency = 6000;
   float strike = 0;
 public:
-  BassDrum808(float sr): sr(sr), pulseLength(std::max((int)(0.001f * sr + 0.5f), 1)) {
-    setFrequency(frequency);
-    res.e = e0;
-    setDecay(decay);
-    setTone(toneFrequency);
-  }
+  BassDrum808(float sr);
   float getSampleRate() const { return sr; }
-  void setFrequency(float f){
-    frequency = f;
-    DrumResonator base;
-    base.setFrequency(f, sr);
-    e0 = base.e;
-    res.c = base.c;
-  }
+  void setFrequency(float f);
   float getFrequency() const { return frequency; }
   void setDecay(float t60){
     decay = t60;
@@ -321,50 +276,38 @@ public:
   float getPitchRatio() const {
     return 1 + bend * std::min(res.energy(), 4.0f);
   }
-  void trigger(float velocity = 1){
-    if(!DrumGuard::velocity(velocity))
-      return;
-    strike += velocity;
-    pulse = click * velocity;
-    pulseLeft = pulseLength;
-  }
-  void process(float* out, size_t len){
-    DrumResonator q = res;
-    float u = strike;
-    strike = 0;
-    q.x += u;
-    DrumOnePole t = tone;
-    for(size_t i = 0; i < len; ++i){
-      float energy = std::min(q.energy(), 4.0f);
-      float e = e0 * (1 + bend * energy);
-      q.e = std::min(e, 1.9f); // the magic circle is stable for e < 2
-      float y = q.tick(0);
-      if(pulseLeft > 0){
-        y += pulse;
-        --pulseLeft;
-      }
-      out[i] = t.tick(y);
-    }
-    tone = t;
-    q.settle();
-    res = q;
-  }
+  void trigger(float velocity = 1);
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    res.clear();
-    tone.clear();
-    pulseLeft = 0;
-    strike = 0;
-  }
-  static BassDrum808* create(float sr){
-    return new BassDrum808(sr);
-  }
-  static void destroy(BassDrum808* obj){
-    delete obj;
-  }
+  void reset();
+  static BassDrum808* create(float sr);
+  static void destroy(BassDrum808* obj);
 };
+
+// kept in the header: out of line, the host compiler builds a slower loop
+inline void BassDrum808::process(float* out, size_t len){
+  DrumResonator q = res;
+  float u = strike;
+  strike = 0;
+  q.x += u;
+  DrumOnePole t = tone;
+  for(size_t i = 0; i < len; ++i){
+    float energy = std::min(q.energy(), 4.0f);
+    float e = e0 * (1 + bend * energy);
+    q.e = std::min(e, 1.9f); // the magic circle is stable for e < 2
+    float y = q.tick(0);
+    if(pulseLeft > 0){
+      y += pulse;
+      --pulseLeft;
+    }
+    out[i] = t.tick(y);
+  }
+  tone = t;
+  q.settle();
+  res = q;
+}
 
 /**
  * TR-909-style bass drum: a sine whose frequency sweeps exponentially from
@@ -389,12 +332,7 @@ class BassDrum909 {
   float drive = 0, norm = 1;
   float pending = 0;
 public:
-  BassDrum909(float sr, uint32_t seed = 909): sr(sr), noise(seed) {
-    setSweep(sweep);
-    setDecay(decay);
-    setClickTime(clickTime);
-    setTone(toneFrequency);
-  }
+  BassDrum909(float sr, uint32_t seed = 909);
   float getSampleRate() const { return sr; }
   // within [0, 0.45 fs]: the phase wraps at most once a sample
   void setStartFrequency(float f){ start = DrumGuard::clamp(f, 0.0f, 0.45f * sr); }
@@ -431,55 +369,13 @@ public:
     if(DrumGuard::velocity(velocity))
       pending = std::max(velocity, 1e-6f);
   }
-  void process(float* out, size_t len){
-    if(pending > 0){
-      phase = 0;
-      amp.trigger(pending);
-      clickEnv.trigger(pending * click);
-      sweepEnv.trigger(1);
-      pending = 0;
-    }
-    const float is = 1 / sr;
-    // the state in locals, which out[] can't alias
-    DrumDecay a = amp, ce = clickEnv, se = sweepEnv;
-    DrumOnePole t = tone;
-    DrumNoise nz = noise;
-    float ph = phase;
-    for(size_t i = 0; i < len; ++i){
-      float f = end + (start - end) * se.next();
-      float s = DrumMath::sine(ph) * a.next();
-      ph += f * is;
-      if(ph >= 1)
-        ph -= 1;
-      float c = t.tick(nz.next() * ce.next());
-      out[i] = s + c;
-    }
-    amp = a; clickEnv = ce; sweepEnv = se;
-    tone = t;
-    noise = nz;
-    phase = ph;
-    DrumMath::drive(out, len, drive, norm);
-    amp.settle();
-    clickEnv.settle();
-    sweepEnv.settle();
-  }
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    amp.clear();
-    clickEnv.clear();
-    sweepEnv.clear();
-    tone.clear();
-    phase = 0;
-    pending = 0;
-  }
-  static BassDrum909* create(float sr){
-    return new BassDrum909(sr);
-  }
-  static void destroy(BassDrum909* obj){
-    delete obj;
-  }
+  void reset();
+  static BassDrum909* create(float sr);
+  static void destroy(BassDrum909* obj);
 };
 
 /**
@@ -503,49 +399,12 @@ class SnareDrum {
   float snappy = 0.5f, noiseFrequency = 5000, noiseQ = 0.7f, noiseDecay = 0.2f;
   bool highpass = false;
   float pending = 0;
-  void design(){
-    m1.setFrequency(frequency, sr);
-    m2.setFrequency(frequency * ratio, sr);
-    m1.setDecay(toneDecay, sr);
-    m2.setDecay(toneDecay, sr);
-  }
-  // the modes' tick(0) as a matrix, x' = r x - b y, y' = b x + c y with
-  // b = r e, c = r (1 - e^2): the same operations, a chain half as long
+  void design();
   template<bool hp>
-  void render(float* out, size_t len){
-    const float r1 = m1.r, b1 = r1 * m1.e, c1 = r1 * (1 - m1.e * m1.e), o1 = m1.c;
-    const float r2 = m2.r, b2 = r2 * m2.e, c2 = r2 * (1 - m2.e * m2.e), o2 = m2.c;
-    float x1 = m1.x, y1 = m1.y, x2 = m2.x, y2 = m2.y;
-    DrumBiquad fl = filter;
-    DrumDecay env = noiseEnv;
-    DrumNoise nz = noise;
-    for(size_t i = 0; i < len; ++i){
-      float f = hp ? fl.highpass(nz.next()) : fl.bandpass(nz.next());
-      float t1 = x1, t2 = x2;
-      x1 = r1 * t1 - b1 * y1;
-      x2 = r2 * t2 - b2 * y2;
-      y1 = b1 * t1 + c1 * y1;
-      y2 = b2 * t2 + c2 * y2;
-      out[i] = o1 * y1 + o2 * y2 + f * env.next();
-    }
-    m1.x = x1; m1.y = y1;
-    m2.x = x2; m2.y = y2;
-    filter = fl;
-    noiseEnv = env;
-    noise = nz;
-  }
-  void designFilter(){
-    if(highpass)
-      filter.setHighpass(noiseFrequency, noiseQ, sr);
-    else
-      filter.setBandpass(noiseFrequency, noiseQ, sr);
-  }
+  void render(float* out, size_t len);
+  void designFilter();
 public:
-  SnareDrum(float sr, uint32_t seed = 0x5a5e): sr(sr), noise(seed) {
-    design();
-    designFilter();
-    noiseEnv.setDecay(noiseDecay, sr);
-  }
+  SnareDrum(float sr, uint32_t seed = 0x5a5e);
   float getSampleRate() const { return sr; }
   void setFrequency(float f){ frequency = f; design(); }
   float getFrequency() const { return frequency; }
@@ -556,11 +415,7 @@ public:
   void setToneDecay(float t60){ toneDecay = t60; design(); }
   float getToneDecay() const { return toneDecay; }
   void setSnappy(float s){ snappy = s; }
-  void setNoiseFilter(float fc, float q){
-    noiseFrequency = fc;
-    noiseQ = q;
-    designFilter();
-  }
+  void setNoiseFilter(float fc, float q);
   void setNoiseHighpass(bool hp){
     highpass = hp;
     designFilter();
@@ -575,38 +430,57 @@ public:
     if(DrumGuard::velocity(velocity))
       pending += velocity;
   }
-  void process(float* out, size_t len){
-    if(pending > 0){
-      m1.strike(pending * toneLevel);
-      m2.strike(pending * toneLevel * modeLevel);
-      noiseEnv.trigger(pending * snappy);
-      pending = 0;
-    }
-    if(highpass)
-      render<true>(out, len);
-    else
-      render<false>(out, len);
-    m1.settle();
-    m2.settle();
-    noiseEnv.settle();
-  }
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    m1.clear();
-    m2.clear();
-    filter.clear();
-    noiseEnv.clear();
+  void reset();
+  static SnareDrum* create(float sr);
+  static void destroy(SnareDrum* obj);
+};
+
+// kept in the header: out of line, the host compiler builds a slower loop
+// the modes' tick(0) as a matrix, x' = r x - b y, y' = b x + c y with
+// b = r e, c = r (1 - e^2): the same operations, a chain half as long
+template<bool hp>
+inline void SnareDrum::render(float* out, size_t len){
+  const float r1 = m1.r, b1 = r1 * m1.e, c1 = r1 * (1 - m1.e * m1.e), o1 = m1.c;
+  const float r2 = m2.r, b2 = r2 * m2.e, c2 = r2 * (1 - m2.e * m2.e), o2 = m2.c;
+  float x1 = m1.x, y1 = m1.y, x2 = m2.x, y2 = m2.y;
+  DrumBiquad fl = filter;
+  DrumDecay env = noiseEnv;
+  DrumNoise nz = noise;
+  for(size_t i = 0; i < len; ++i){
+    float f = hp ? fl.highpass(nz.next()) : fl.bandpass(nz.next());
+    float t1 = x1, t2 = x2;
+    x1 = r1 * t1 - b1 * y1;
+    x2 = r2 * t2 - b2 * y2;
+    y1 = b1 * t1 + c1 * y1;
+    y2 = b2 * t2 + c2 * y2;
+    out[i] = o1 * y1 + o2 * y2 + f * env.next();
+  }
+  m1.x = x1; m1.y = y1;
+  m2.x = x2; m2.y = y2;
+  filter = fl;
+  noiseEnv = env;
+  noise = nz;
+}
+
+inline void SnareDrum::process(float* out, size_t len){
+  if(pending > 0){
+    m1.strike(pending * toneLevel);
+    m2.strike(pending * toneLevel * modeLevel);
+    noiseEnv.trigger(pending * snappy);
     pending = 0;
   }
-  static SnareDrum* create(float sr){
-    return new SnareDrum(sr);
-  }
-  static void destroy(SnareDrum* obj){
-    delete obj;
-  }
-};
+  if(highpass)
+    render<true>(out, len);
+  else
+    render<false>(out, len);
+  m1.settle();
+  m2.settle();
+  noiseEnv.settle();
+}
 
 /**
  * Hi-hat and cymbal (after Werner, Abel and Smith's TR-808 cymbal model):
@@ -651,16 +525,7 @@ private:
   float closedDecay = 0.05f, openDecay = 0.5f, lowDecay = 1.2f;
   float pending = 0;
   bool pendingOpen = false, pendingChoke = false;
-  void design(){
-    static const float f808[OSCILLATORS] = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
-    for(int k = 0; k < OSCILLATORS; ++k){
-      // a floor for tune 0, where the squares stand still
-      float i = std::clamp(f808[k] * tune / sr, 1e-7f, 0.45f);
-      next[k] *= inc[k] / i; // the same phase to go to the edge
-      inc[k] = i;
-      half[k] = 0.5f / i;
-    }
-  }
+  void design();
   /**
    * The edges of the next n (<= CHUNK) samples. An edge at fractional
    * sample t, a step s from the sample before ceil(t) to ceil(t), with
@@ -670,59 +535,9 @@ private:
    * phases and level move on.
    */
   template<bool render>
-  void edges(size_t n){
-    if(render){
-      memset(steps, 0, n * sizeof(float));
-      memset(residual, 0, n * sizeof(float));
-      steps[0] = carryStep;
-      residual[0] = carryAfter;
-    }
-    level += carryStep;
-    carryStep = carryAfter = 0;
-    const float end = (float)n;
-    for(int k = 0; k < OSCILLATORS; ++k){
-      float t = next[k], s = step[k];
-      for(float a = ceilf(t); a <= end; a = ceilf(t)){
-        const float u = a - t, v = 1 - u;
-        const size_t at = (size_t)a; // >= 1: an edge is never before the chunk
-        if(render)
-          residual[at - 1] += 0.5f * s * u * u;
-        if(at < n){
-          level += s;
-          if(render){
-            steps[at] += s;
-            residual[at] -= 0.5f * s * v * v;
-          }
-        }else{
-          carryStep += s;
-          carryAfter -= 0.5f * s * v * v;
-        }
-        t += half[k];
-        s = -s;
-      }
-      next[k] = t - end;
-      step[k] = s;
-    }
-  }
+  void edges(size_t n);
 public:
-  HiHat(float sr, uint32_t seed = 0x4a7): sr(sr), noiseGen(seed) {
-    for(int k = 0; k < OSCILLATORS; ++k){
-      inc[k] = 0;
-      next[k] = 0;
-    }
-    design();
-    for(int k = 0; k < OSCILLATORS; ++k){
-      // phases spread, so the edges don't coincide at the start
-      float p = 0.137f * k;
-      bool up = p < 0.5f;
-      level += up ? 1.0f : -1.0f;
-      step[k] = up ? -2.0f : 2.0f;
-      next[k] = ((up ? 0.5f : 1.0f) - p) / inc[k];
-    }
-    low.setBandpass(lowFrequency, lowQ, sr);
-    high.setBandpass(highFrequency, highQ, sr);
-    hp.setHighpass(hpFrequency, 0.7071068f, sr);
-  }
+  HiHat(float sr, uint32_t seed = 0x4a7);
   float getSampleRate() const { return sr; }
   /** Frequency multiplier of the six oscillators */
   void setTune(float t){ tune = std::max(t, 0.0f); design(); }
@@ -750,101 +565,18 @@ public:
   void trigger(float velocity = 1){
     trigger(velocity, false);
   }
-  void trigger(float velocity, bool open){
-    if(!DrumGuard::velocity(velocity))
-      return;
-    pending = velocity;
-    pendingOpen = open;
-    pendingChoke = false;
-  }
+  void trigger(float velocity, bool open);
   /** Damps both branches to silence over about 5 ms */
   void choke(){
     pendingChoke = true;
   }
-  void process(float* out, size_t len){
-    if(pendingChoke){
-      lowEnv.setDecay(0.005f, sr);
-      highEnv.setDecay(0.005f, sr);
-      pendingChoke = false;
-    }
-    if(pending > 0){
-      lowEnv.setDecay(lowDecay, sr);
-      highEnv.setDecay(pendingOpen ? openDecay : closedDecay, sr);
-      lowEnv.trigger(pending * lowLevel);
-      highEnv.trigger(pending * highLevel);
-      pending = 0;
-    }
-    const bool lowOn = lowEnv.getLevel() != 0, highOn = highEnv.getLevel() != 0;
-    if(!lowOn && !highOn){
-      // silent: the oscillators run on, nothing else
-      for(size_t pos = 0; pos < len; pos += CHUNK)
-        edges<false>(std::min(CHUNK, len - pos));
-      memset(out, 0, len * sizeof(float));
-      return;
-    }
-    for(size_t pos = 0; pos < len; pos += CHUNK){
-      const size_t n = std::min(CHUNK, len - pos);
-      float sum = level;
-      edges<true>(n);
-      float* o = out + pos;
-      for(size_t i = 0; i < n; ++i){
-        sum += steps[i];
-        o[i] = (sum + residual[i]) * (1.0f / OSCILLATORS);
-      }
-      if(noise != 0){
-        DrumNoise nz = noiseGen;
-        for(size_t i = 0; i < n; ++i)
-          o[i] += noise * nz.next();
-        noiseGen = nz;
-      }
-      // the state in locals, which o[] can't alias
-      DrumBiquad lo = low, hi = high, h = hp;
-      DrumDecay le = lowEnv, he = highEnv;
-      if(lowOn && highOn){
-        for(size_t i = 0; i < n; ++i){
-          float metal = o[i];
-          float y = lo.bandpass(metal) * le.next() + hi.bandpass(metal) * he.next();
-          o[i] = h.highpass(y);
-        }
-      }else if(highOn){
-        for(size_t i = 0; i < n; ++i)
-          o[i] = h.highpass(hi.bandpass(o[i]) * he.next());
-      }else{
-        for(size_t i = 0; i < n; ++i)
-          o[i] = h.highpass(lo.bandpass(o[i]) * le.next());
-      }
-      low = lo; high = hi; hp = h;
-      lowEnv = le; highEnv = he;
-    }
-    lowEnv.settle();
-    highEnv.settle();
-    // a branch that has fallen silent restarts from rest; so does the
-    // high-pass once both have (its state is below -180 dB by then)
-    if(lowOn && lowEnv.getLevel() == 0)
-      low.clear();
-    if(highOn && highEnv.getLevel() == 0)
-      high.clear();
-    if(lowEnv.getLevel() == 0 && highEnv.getLevel() == 0)
-      hp.clear();
-  }
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    low.clear();
-    high.clear();
-    hp.clear();
-    lowEnv.clear();
-    highEnv.clear();
-    pending = 0;
-    pendingChoke = false;
-  }
-  static HiHat* create(float sr){
-    return new HiHat(sr);
-  }
-  static void destroy(HiHat* obj){
-    delete obj;
-  }
+  void reset();
+  static HiHat* create(float sr);
+  static void destroy(HiHat* obj);
 };
 
 /**
@@ -868,12 +600,7 @@ class Clap {
   float velocity = 0;
   float pending = 0;
 public:
-  Clap(float sr, uint32_t seed = 0xc1a9): sr(sr), noise(seed) {
-    setSpacing(spacing);
-    setBurstDecay(burstDecay);
-    setTailDecay(tailDecay);
-    setFilter(1000, 1.5f);
-  }
+  Clap(float sr, uint32_t seed = 0xc1a9);
   float getSampleRate() const { return sr; }
   void setBursts(int n){ bursts = std::max(n, 1); }
   int getBursts() const { return bursts; }
@@ -904,51 +631,13 @@ public:
     if(DrumGuard::velocity(v))
       pending = std::max(v, 1e-6f);
   }
-  void process(float* out, size_t len){
-    if(pending > 0){
-      velocity = pending;
-      left = bursts;
-      wait = 0;
-      pending = 0;
-    }
-    DrumDecay be = burstEnv, te = tailEnv;
-    DrumBiquad fl = filter;
-    DrumNoise nz = noise;
-    int l = left, w = wait;
-    for(size_t i = 0; i < len; ++i){
-      if(l > 0 && w-- == 0){
-        be.trigger(velocity);
-        if(--l == 0)
-          te.trigger(velocity * tailLevel);
-        else
-          w = spacingSamples - 1;
-      }
-      float env = be.next() + te.next();
-      out[i] = fl.bandpass(nz.next()) * env;
-    }
-    burstEnv = be; tailEnv = te;
-    filter = fl;
-    noise = nz;
-    left = l; wait = w;
-    burstEnv.settle();
-    tailEnv.settle();
-  }
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    filter.clear();
-    burstEnv.clear();
-    tailEnv.clear();
-    left = 0;
-    pending = 0;
-  }
-  static Clap* create(float sr){
-    return new Clap(sr);
-  }
-  static void destroy(Clap* obj){
-    delete obj;
-  }
+  void reset();
+  static Clap* create(float sr);
+  static void destroy(Clap* obj);
 };
 
 /**
@@ -977,11 +666,7 @@ public:
 class Tom {
 public:
   static constexpr size_t MAX_MODES = 12;
-  static const float* ratios(){
-    static const float r[MAX_MODES] = {1.0f, 1.5933f, 2.1355f, 2.2954f, 2.6531f, 2.9173f,
-                                       3.1555f, 3.5001f, 3.5985f, 3.6475f, 4.0589f, 4.1317f};
-    return r;
-  }
+  static const float* ratios();
 private:
   /*
    * A mode's step as a matrix: with b = r e and c = r (1 - e^2), the magic
@@ -1013,103 +698,20 @@ private:
   bool changed = true;  // a setter changed the modes
   bool silent = true;   // every mode at rest
   float pending = 0;
-  void design(){
-    const float* ratio = ratios();
-    float g = 1 / sqrtf((float)modes), w = 1;
-    for(size_t k = 0; k < modes; ++k){
-      float half = (float)M_PI * DrumGuard::clamp(frequency * ratio[k], 0.0f, 0.49f * sr) / sr;
-      float t60 = decay / powf(ratio[k], damping);
-      target[k].e1 = 2 * sinf(half);
-      target[k].r = DrumDecay::factor(t60, sr);
-      target[k].g = w * g * cosf(half);
-      w *= brightness;
-    }
-    changed = false;
-  }
+  void design();
   // mode k's coefficients at the pitch multiplier applied
-  Mode goal(size_t k) const {
-    const Target& t = target[k];
-    float e = std::min(t.e1 * applied, 1.99f); // the magic circle is stable for e < 2
-    return Mode{0, 0, t.r, t.r * e, t.r * (1 - e * e), t.g};
-  }
-  void snap(){
-    for(size_t k = 0; k < modes; ++k){
-      Mode m = goal(k);
-      mode[k].r = m.r;
-      mode[k].b = m.b;
-      mode[k].c = m.c;
-      mode[k].g = m.g;
-    }
-  }
+  Mode goal(size_t k) const;
+  void snap();
   // n samples of modes p and q, each sample adding to out; ramp 0: none,
   // 1: b and c, 2: every coefficient (d: the steps, p's then q's, in
   // Mode's order); the impulse u enters the first sample: u / r added to x
   // before it is x' = r x - b y + u, y' = b x + c y + e u at that sample's
   // coefficients
   template<int ramp>
-  static void pair(Mode& p, Mode& q, const float* d, float u, float* out, size_t n){
-    float xp = p.x, yp = p.y, rp = p.r, bp = p.b, cp = p.c, gp = p.g;
-    float xq = q.x, yq = q.y, rq = q.r, bq = q.b, cq = q.c, gq = q.g;
-    if(u != 0){
-      const float r0 = ramp >= 2 ? rp + d[0] : rp, r1 = ramp >= 2 ? rq + d[4] : rq;
-      if(r0 > 1e-20f)
-        xp += u / r0;
-      if(r1 > 1e-20f)
-        xq += u / r1;
-    }
-    for(size_t i = 0; i < n; ++i){
-      if(ramp >= 1){ bp += d[1]; cp += d[2]; bq += d[5]; cq += d[6]; }
-      if(ramp >= 2){ rp += d[0]; gp += d[3]; rq += d[4]; gq += d[7]; }
-      float x0 = xp, x1 = xq;
-      xp = rp * x0 - bp * yp;
-      xq = rq * x1 - bq * yq;
-      yp = bp * x0 + cp * yp;
-      yq = bq * x1 + cq * yq;
-      out[i] += gp * yp + gq * yq;
-    }
-    p.x = xp; p.y = yp;
-    q.x = xq; q.y = yq;
-    if(ramp >= 1){ p.b = bp; p.c = cp; q.b = bq; q.c = cq; }
-    if(ramp >= 2){ p.r = rp; p.g = gp; q.r = rq; q.g = gq; }
-  }
-  void render(float u, bool full, bool bent, float* out, size_t n){
-    memset(out, 0, n * sizeof(float));
-    const float k = 1.0f / n;
-    for(size_t j = 0; j < modes; j += 2){
-      Mode& p = mode[j];
-      Mode& q = mode[j + 1]; // the silent one past an odd count
-      if(full || bent){
-        Mode gp = goal(j), gq = j + 1 < modes ? goal(j + 1) : q;
-        const float d[8] = {(gp.r - p.r) * k, (gp.b - p.b) * k, (gp.c - p.c) * k, (gp.g - p.g) * k,
-                            (gq.r - q.r) * k, (gq.b - q.b) * k, (gq.c - q.c) * k, (gq.g - q.g) * k};
-        if(full)
-          pair<2>(p, q, d, u, out, n);
-        else
-          pair<1>(p, q, d, u, out, n);
-      }else{
-        pair<0>(p, q, nullptr, u, out, n);
-      }
-    }
-    // land exactly on the targets
-    if(full || bent)
-      snap();
-    silent = true;
-    for(size_t j = 0; j < modes; ++j){
-      Mode& m = mode[j];
-      if(m.x * m.x + m.y * m.y < 1e-18f)
-        m.x = m.y = 0;
-      else
-        silent = false;
-    }
-  }
+  static void pair(Mode& p, Mode& q, const float* d, float u, float* out, size_t n);
+  void render(float u, bool full, bool bent, float* out, size_t n);
 public:
-  Tom(float sr, size_t maxBlock, size_t modes): sr(sr), maxBlock(std::max(maxBlock, (size_t)1)), modes(std::clamp(modes, (size_t)1, MAX_MODES)) {
-    memset(mode, 0, sizeof(mode));
-    memset(target, 0, sizeof(target));
-    setSweep(sweep);
-    design();
-    snap();
-  }
+  Tom(float sr, size_t maxBlock, size_t modes);
   float getSampleRate() const { return sr; }
   size_t getModeCount() const { return modes; }
   void setFrequency(float f){ frequency = f; changed = true; }
@@ -1121,66 +723,18 @@ public:
   /** The pitch multiplier now, f / frequency (the modes ramp to it over a block) */
   float getPitchRatio() const { return applied; }
   void setBend(float b){ bend = std::max(b, 0.0f); }
-  void setSweep(float tau){
-    sweep = tau;
-    bendFactor = tau > 0 ? expf(-1 / (tau * sr)) : 0.0f;
-    bendLength = 0;
-  }
+  void setSweep(float tau);
   void trigger(float velocity = 1){
     if(DrumGuard::velocity(velocity))
       pending += velocity;
   }
-  void process(float* out, size_t len){
-    for(size_t pos = 0; pos < len; pos += maxBlock){
-      size_t n = std::min(maxBlock, len - pos);
-      float u = 0;
-      if(pending > 0){
-        u = pending;
-        bendEnv.trigger(bend * pending);
-        pending = 0;
-      }
-      // the multiplier at the block's end, which the modes ramp to: the
-      // bend's factor for n samples, kept for the next block of n
-      if(n != bendLength){
-        bendLength = n;
-        bendEnv.setFactor(powf(bendFactor, (float)n));
-      }
-      bendEnv.next();
-      bendEnv.settle(1e-5f);
-      float m = 1 + bendEnv.getLevel();
-      const bool full = changed, bent = m != applied;
-      if(full)
-        design();
-      applied = m;
-      if(silent && u == 0){
-        // nothing rings: the coefficients go straight to their targets
-        if(full || bent)
-          snap();
-        memset(out + pos, 0, n * sizeof(float));
-        continue;
-      }
-      render(u, full, bent, out + pos, n);
-    }
-  }
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    bendEnv.clear();
-    applied = 1;
-    design();
-    snap();
-    for(size_t k = 0; k < modes; ++k)
-      mode[k].x = mode[k].y = 0;
-    silent = true;
-    pending = 0;
-  }
-  static Tom* create(float sr, size_t modes = 6, size_t maxBlock = 128){
-    return new Tom(sr, maxBlock, std::clamp(modes, (size_t)1, MAX_MODES));
-  }
-  static void destroy(Tom* obj){
-    delete obj;
-  }
+  void reset();
+  static Tom* create(float sr, size_t modes = 6, size_t maxBlock = 128);
+  static void destroy(Tom* obj);
 };
 
 /**
@@ -1214,10 +768,7 @@ class TunedDrum {
   bool pendingOn = false, pendingOff = false;
   float pendingFrequency = 0, pendingVelocity = 0;
 public:
-  TunedDrum(float sr): sr(sr) {
-    setPunchTime(punchTime);
-    amp.setDecay(decay, sr);
-  }
+  TunedDrum(float sr);
   float getSampleRate() const { return sr; }
   void setGlide(float seconds){ glide = std::max(seconds, 0.0f); }
   float getGlide() const { return glide; }
@@ -1227,11 +778,7 @@ public:
     punchTime = tau;
     punchEnv.setFactor(tau > 0 ? expf(-1 / (tau * sr)) : 0.0f);
   }
-  void setDecay(float t60){
-    decay = t60;
-    if(!pendingOff)
-      amp.setDecay(t60, sr);
-  }
+  void setDecay(float t60);
   float getDecay() const { return decay; }
   void setRelease(float t60){ release = t60; }
   void setDrive(float d){
@@ -1242,85 +789,20 @@ public:
   float getFrequency() const { return frequency; }
   float getLevel() const { return amp.getLevel(); }
   bool isGliding() const { return glideLeft > 0; }
-  void noteOn(float hz, float velocity = 1){
-    if(!DrumGuard::velocity(velocity))
-      return;
-    pendingOn = true;
-    pendingOff = false;
-    pendingFrequency = DrumGuard::clamp(hz, 1.0f, 1e6f);
-    pendingVelocity = velocity;
-  }
+  void noteOn(float hz, float velocity = 1);
   void trigger(float velocity = 1){
     noteOn(target, velocity);
   }
   void noteOff(){
     pendingOff = true;
   }
-  void process(float* out, size_t len){
-    if(pendingOn){
-      bool sounding = amp.getLevel() > 1e-4f;
-      target = std::min(pendingFrequency, 0.45f * sr);
-      if(glide > 0 && sounding){
-        glideLength = glideLeft = std::max((int)(glide * sr + 0.5f), 1);
-        glideFrom = frequency;
-        glideFactor = powf(target / frequency, 1.0f / glideLeft);
-      }else{
-        glideLeft = 0;
-        frequency = target;
-      }
-      if(!(legato && sounding && glide > 0)){
-        phase = 0;
-        amp.trigger(pendingVelocity);
-        punchEnv.trigger(std::max(pendingVelocity * punch, 0.0f));
-      }
-      amp.setDecay(decay, sr);
-      pendingOn = false;
-    }
-    if(pendingOff){
-      amp.setDecay(release, sr);
-      pendingOff = false;
-    }
-    if(glideLeft > 0) // exact at each block's start: no rounding carried over
-      frequency = glideFrom * powf(target / glideFrom, (float)(glideLength - glideLeft) / glideLength);
-    const float is = 1 / sr;
-    DrumDecay a = amp, pe = punchEnv;
-    float ph = phase, fr = frequency;
-    int gl = glideLeft;
-    for(size_t i = 0; i < len; ++i){
-      if(gl > 0){
-        fr = --gl ? fr * glideFactor : target;
-      }
-      float f = std::min(fr * (1 + pe.next()), 0.9f * sr); // the phase wraps at most once a sample
-      float s = DrumMath::sine(ph) * a.next();
-      ph += f * is;
-      if(ph >= 1)
-        ph -= 1;
-      out[i] = s;
-    }
-    amp = a; punchEnv = pe;
-    phase = ph; frequency = fr;
-    glideLeft = gl;
-    DrumMath::drive(out, len, drive, norm);
-    amp.settle();
-    punchEnv.settle();
-  }
+  void process(float* out, size_t len);
   void process(FloatArray out){
     process(out.getData(), out.getSize());
   }
-  void reset(){
-    amp.clear();
-    punchEnv.clear();
-    glideLeft = 0;
-    frequency = target;
-    phase = 0;
-    pendingOn = pendingOff = false;
-  }
-  static TunedDrum* create(float sr){
-    return new TunedDrum(sr);
-  }
-  static void destroy(TunedDrum* obj){
-    delete obj;
-  }
+  void reset();
+  static TunedDrum* create(float sr);
+  static void destroy(TunedDrum* obj);
 };
 
 /**
@@ -1355,12 +837,7 @@ public:
   void setTempo(float bpm, float perBeat){
     setIntervalSamples(60 * sr / (std::max(bpm, 1.0f) * std::max(perBeat, 0.01f)));
   }
-  void start(int hits, float velocityFrom = 1, float velocityTo = 1){
-    count = left = std::max(hits, 0);
-    from = velocityFrom;
-    to = velocityTo;
-    wait = 0;
-  }
+  void start(int hits, float velocityFrom = 1, float velocityTo = 1);
   void stop(){
     left = 0;
   }
@@ -1394,12 +871,8 @@ public:
     if(done < len)
       voice.process(out + done, len - done);
   }
-  static Ratchet* create(float sr){
-    return new Ratchet(sr);
-  }
-  static void destroy(Ratchet* obj){
-    delete obj;
-  }
+  static Ratchet* create(float sr);
+  static void destroy(Ratchet* obj);
 };
 
 #endif // __DrumVoices_h__
