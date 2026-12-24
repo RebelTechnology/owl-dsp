@@ -1,8 +1,8 @@
 #include "TestPatch.hpp"
-#include "MipWavetable.h"
+#include "MipWavetableOscillator.h"
 
 /*
- * Unit test for MipWavetable (MipWavetable.h), against known answers:
+ * Unit test for MipWavetableOscillator (MipWavetableOscillator.h), against known answers:
  *  - a sine source gives, at every level, the sine scaled by the level's
  *    interpolation compensation;
  *  - each level of a saw holds exactly the source's harmonics up to K_j,
@@ -31,7 +31,7 @@
  *  - the period, through-zero FM, block against per-sample rendering, and
  *    bounded, finite output at the limits.
  */
-class MipWavetableTestPatch : public TestPatch {
+class MipWavetableOscillatorTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   static constexpr size_t BLOCK = 32;
@@ -71,7 +71,7 @@ public:
     return g * g;
   }
 
-  static void render(MipWavetable* osc, float* out, size_t n){
+  static void render(MipWavetableOscillator* osc, float* out, size_t n){
     for(size_t i = 0; i < n; i += BLOCK)
       osc->generate(FloatArray(out + i, min(BLOCK, n - i)));
   }
@@ -87,7 +87,7 @@ public:
   }
 
   /** Alias over harmonic power (dB) of osc at c cycles in N samples */
-  static double aliasRatio(MipWavetable* osc, size_t c, float* buf, double* re, double* im){
+  static double aliasRatio(MipWavetableOscillator* osc, size_t c, float* buf, double* re, double* im){
     osc->setFrequency(c * SR / N);
     osc->reset();
     render(osc, buf, 4096);
@@ -126,15 +126,15 @@ public:
     return pos;
   }
 
-  MipWavetableTestPatch(){
+  MipWavetableOscillatorTestPatch(){
     float* buf = new float[N];
     double* re = new double[N];
     double* im = new double[N];
     float* src = new float[64 * 256];
 
     {
-      TEST("MipWavetable: levels, harmonics and table lengths");
-      MipWavetable* osc = MipWavetable::create(SR, 2, 2048, 4096);
+      TEST("MipWavetableOscillator: levels, harmonics and table lengths");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 2, 2048, 4096);
       CHECK_EQUAL(osc->getLevels(), 11);
       CHECK_EQUAL(osc->getHarmonics(0), 1024);
       CHECK_EQUAL(osc->getHarmonics(10), 1);
@@ -142,17 +142,17 @@ public:
       CHECK_EQUAL(osc->getTable(0, 3).getSize(), 2048);
       CHECK_EQUAL(osc->getTable(0, 5).getSize(), 512);
       CHECK_EQUAL(osc->getTable(0, 10).getSize(), 256);
-      MipWavetable::destroy(osc);
-      osc = MipWavetable::create(SR, 64, 256, 4096);
+      MipWavetableOscillator::destroy(osc);
+      osc = MipWavetableOscillator::create(SR, 64, 256, 4096);
       CHECK_EQUAL(osc->getLevels(), 8);
       CHECK_EQUAL(osc->getTable(0, 0).getSize(), 2048);
       CHECK_EQUAL(osc->getTable(0, 7).getSize(), 256);
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: a sine is the compensated sine at every level");
-      MipWavetable* osc = MipWavetable::create(SR, 2, 2048, 4096);
+      TEST("MipWavetableOscillator: a sine is the compensated sine at every level");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 2, 2048, 4096);
       for(size_t i = 0; i < 2048; ++i)
         src[i] = sinf(2 * float(M_PI) * i / 2048);
       CHECK(osc->setFrame(1, src, 2048));
@@ -165,12 +165,12 @@ public:
             worst = fmax(worst, fabs(t[i] - comp(1, len) * sin(2 * M_PI * i / len)));
         }
       CHECK(worst < 2e-6);
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: each level holds the source harmonics to K_j, compensated, and none above");
-      MipWavetable* osc = MipWavetable::create(SR, 1, 2048, 4096);
+      TEST("MipWavetableOscillator: each level holds the source harmonics to K_j, compensated, and none above");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 1, 2048, 4096);
       for(size_t i = 0; i < 2048; ++i)
         src[i] = 2.0f * i / 2048 - 1;
       osc->setFrame(0, src, 2048);
@@ -213,12 +213,12 @@ public:
       CHECK(worstOut < 1e-6);   // -120 dB
       delete[] sre;
       delete[] sim;
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: at a pure level the harmonics play at the source amplitude");
-      MipWavetable* osc = MipWavetable::create(SR, 1, 2048, 4096);
+      TEST("MipWavetableOscillator: at a pure level the harmonics play at the source amplitude");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 1, 2048, 4096);
       for(size_t i = 0; i < 2048; ++i)
         src[i] = 2.0f * i / 2048 - 1;
       osc->setFrame(0, src, 2048);
@@ -236,16 +236,16 @@ public:
       for(size_t h = 17; h * c <= N / 2; ++h)
         above += re[h * c] * re[h * c] + im[h * c] * im[h * c];
       CHECK(sqrt(above) / N * M_PI < 1e-4); // against the fundamental
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: alias under -50 dB across the keyboard");
-      MipWavetable* saw = MipWavetable::create(SR, 1, 2048, 4096);
+      TEST("MipWavetableOscillator: alias under -50 dB across the keyboard");
+      MipWavetableOscillator* saw = MipWavetableOscillator::create(SR, 1, 2048, 4096);
       for(size_t i = 0; i < 2048; ++i)
         src[i] = 2.0f * i / 2048 - 1;
       saw->setFrame(0, src, 2048);
-      MipWavetable* sq = MipWavetable::create(SR, 64, 256, 4096);
+      MipWavetableOscillator* sq = MipWavetableOscillator::create(SR, 64, 256, 4096);
       for(size_t f = 0; f < 64; ++f)
         for(size_t i = 0; i < 256; ++i)
           src[f * 256 + i] = i < 128 ? 0.9f : -0.9f;
@@ -258,13 +258,13 @@ public:
       }
       CHECK(worstSaw < -50);
       CHECK(worstSq < -50);
-      MipWavetable::destroy(saw);
-      MipWavetable::destroy(sq);
+      MipWavetableOscillator::destroy(saw);
+      MipWavetableOscillator::destroy(sq);
     }
 
     {
-      TEST("MipWavetable: the mip rule");
-      MipWavetable* osc = MipWavetable::create(SR, 1, 2048, 4096);
+      TEST("MipWavetableOscillator: the mip rule");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 1, 2048, 4096);
       size_t levels = osc->getLevels();
       float last = 0;
       bool monotonic = true, valid = true, continuous = true;
@@ -302,22 +302,22 @@ public:
         float peak = FloatArray(buf, 256).getMaxValue();
         CHECK(peak <= (levels - osc->getMip(f)) * 1.0001f);
       }
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: scanning, at and between frames, and ramped");
+      TEST("MipWavetableOscillator: scanning, at and between frames, and ramped");
       const size_t F = 8;
       for(size_t f = 0; f < F; ++f)
         for(size_t i = 0; i < 256; ++i){
           float t = 2 * float(M_PI) * i / 256;
           src[f * 256 + i] = sinf(t) + 0.5f * f / F * sinf(3 * t + f) + 0.1f * cosf((f + 2) * t);
         }
-      MipWavetable* bank = MipWavetable::create(FloatArray(src, F * 256), 256, SR);
+      MipWavetableOscillator* bank = MipWavetableOscillator::create(FloatArray(src, F * 256), 256, SR);
       CHECK_EQUAL(bank->getFrameCount(), F);
-      MipWavetable* one[F];
+      MipWavetableOscillator* one[F];
       for(size_t f = 0; f < F; ++f){
-        one[f] = MipWavetable::create(FloatArray(src + f * 256, 256), 256, SR);
+        one[f] = MipWavetableOscillator::create(FloatArray(src + f * 256, 256), 256, SR);
         one[f]->setFrequency(331);
         one[f]->reset();
       }
@@ -351,7 +351,7 @@ public:
       CHECK(atFrame < 1e-6);
       CHECK(between < 1e-5);
       // a ramp across every frame in blocks, against the same positions sample by sample
-      MipWavetable* ref = MipWavetable::create(FloatArray(src, F * 256), 256, SR);
+      MipWavetableOscillator* ref = MipWavetableOscillator::create(FloatArray(src, F * 256), 256, SR);
       bank->setPosition(0);
       bank->reset();
       bank->setPhase(0);
@@ -384,15 +384,15 @@ public:
       CHECK(ramped < 1e-5);
       CHECK(step < staticStep * 1.05); // no step larger than the frames' own slopes
       for(size_t f = 0; f < F; ++f)
-        MipWavetable::destroy(one[f]);
-      MipWavetable::destroy(ref);
-      MipWavetable::destroy(bank);
+        MipWavetableOscillator::destroy(one[f]);
+      MipWavetableOscillator::destroy(ref);
+      MipWavetableOscillator::destroy(bank);
       delete[] a;
       delete[] b;
     }
 
     {
-      TEST("MipWavetable: a frame built in steps is setFrame()'s");
+      TEST("MipWavetableOscillator: a frame built in steps is setFrame()'s");
       // a noisy, bright source: every bin up to Nyquist, with DC and Nyquist
       uint32_t seed = 12345;
       for(size_t i = 0; i < 2048; ++i){
@@ -405,8 +405,8 @@ public:
         {256, 2048, 256, 100, 39}, {256, 2048, 256, 4096, 0}, {256, 2048, 64, 64, 39},
         {2048, 4096, 2048, 256, 0}, {2048, 4096, 512, 2, 0}, {4, 4, 4, 256, 0}};
       for(const Case& c : cases){
-        MipWavetable* ref = MipWavetable::create(SR, 3, c.source, c.table);
-        MipWavetable* osc = MipWavetable::create(SR, 3, c.source, c.table);
+        MipWavetableOscillator* ref = MipWavetableOscillator::create(SR, 3, c.source, c.table);
+        MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 3, c.source, c.table);
         CHECK(ref->setFrame(1, src, c.n));
         size_t want = osc->getBuildSteps(c.points);
         if(c.steps)
@@ -414,7 +414,7 @@ public:
         CHECK(!osc->isBuilding());
         CHECK(!osc->buildStep());
         // after each step every level is the old table or the new one whole
-        MipWavetable* old = MipWavetable::create(SR, 3, c.source, c.table);
+        MipWavetableOscillator* old = MipWavetableOscillator::create(SR, 3, c.source, c.table);
         CHECK(osc->beginFrame(1, src, c.n, c.points));
         size_t levels = osc->getLevels(), steps = 0;
         bool whole = true, more = true;
@@ -450,12 +450,12 @@ public:
         // the other frames untouched
         CHECK_EQUAL(osc->getTable(0, 0)[1], old->getTable(0, 0)[1]);
         CHECK_EQUAL(osc->getTable(2, 0)[1], old->getTable(2, 0)[1]);
-        MipWavetable::destroy(old);
-        MipWavetable::destroy(osc);
-        MipWavetable::destroy(ref);
+        MipWavetableOscillator::destroy(old);
+        MipWavetableOscillator::destroy(osc);
+        MipWavetableOscillator::destroy(ref);
       }
       // bad arguments start nothing; setFrame() cancels a build
-      MipWavetable* osc = MipWavetable::create(SR, 2, 256, 2048);
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 2, 256, 2048);
       CHECK(!osc->beginFrame(2, src, 256));
       CHECK(!osc->beginFrame(0, src, 512));
       CHECK(!osc->beginFrame(0, src, 200));
@@ -466,19 +466,19 @@ public:
       CHECK(osc->setFrame(1, src, 256));
       CHECK(!osc->isBuilding());
       CHECK(!osc->buildStep());
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: WAV import");
+      TEST("MipWavetableOscillator: WAV import");
       for(size_t f = 0; f < 64; ++f)
         for(size_t i = 0; i < 256; ++i)
           src[f * 256 + i] = 0.8f * sinf(2 * float(M_PI) * (i * (1 + f % 5)) / 256 + f) * (1 - f / 128.0f);
       size_t bytes = 64 * 256 * 8 + 256;
       uint8_t* file = new uint8_t[bytes];
       size_t len = wav16(file, src, 64 * 256);
-      MipWavetable* osc = MipWavetable::create(SR, 64, 256);
-      MipWavetable* ref = MipWavetable::create(SR, 64, 256);
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 64, 256);
+      MipWavetableOscillator* ref = MipWavetableOscillator::create(SR, 64, 256);
       CHECK_EQUAL(osc->loadWav(file, len), 64);
       CHECK_EQUAL(osc->getFrameCount(), 64);
       float frame[256];
@@ -550,13 +550,13 @@ public:
       }
       CHECK(same);
       delete[] file;
-      MipWavetable::destroy(osc);
-      MipWavetable::destroy(ref);
+      MipWavetableOscillator::destroy(osc);
+      MipWavetableOscillator::destroy(ref);
     }
 
     {
-      TEST("MipWavetable: the period is exact across the keyboard");
-      MipWavetable* osc = MipWavetable::create(SR, 1, 2048);
+      TEST("MipWavetableOscillator: the period is exact across the keyboard");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 1, 2048);
       double worst = 0;
       for(int note = 21; note <= 108; note += 3){
         double f = noteFreq(note);
@@ -579,13 +579,13 @@ public:
         worst = fmax(worst, fabs(1200 * log2(measured / f)));
       }
       CHECK(worst < 0.01); // cents
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     {
-      TEST("MipWavetable: through-zero FM, and block against per-sample rendering");
-      MipWavetable* a = MipWavetable::create(SR, 1, 2048);
-      MipWavetable* b = MipWavetable::create(SR, 1, 2048);
+      TEST("MipWavetableOscillator: through-zero FM, and block against per-sample rendering");
+      MipWavetableOscillator* a = MipWavetableOscillator::create(SR, 1, 2048);
+      MipWavetableOscillator* b = MipWavetableOscillator::create(SR, 1, 2048);
       for(size_t i = 0; i < 2048; ++i)
         src[i] = 2.0f * i / 2048 - 1;
       a->setFrame(0, src, 2048);
@@ -609,10 +609,10 @@ public:
       // time: sines, so that the per-sample path's level changes (it picks
       // a level each sample, the block path each chunk) change only the
       // interpolation error, about (pi / L)^2 / 8 of the 256-sample tables
-      MipWavetable::destroy(a);
-      MipWavetable::destroy(b);
-      a = MipWavetable::create(SR, 1, 2048);
-      b = MipWavetable::create(SR, 1, 2048);
+      MipWavetableOscillator::destroy(a);
+      MipWavetableOscillator::destroy(b);
+      a = MipWavetableOscillator::create(SR, 1, 2048);
+      b = MipWavetableOscillator::create(SR, 1, 2048);
       a->setFrequency(300);
       a->reset();
       a->setPhase(0);
@@ -628,13 +628,13 @@ public:
           worst = fmax(worst, fabs(y[i] - b->generate(fm[i])));
       }
       CHECK(worst < 5e-5);
-      MipWavetable::destroy(a);
-      MipWavetable::destroy(b);
+      MipWavetableOscillator::destroy(a);
+      MipWavetableOscillator::destroy(b);
     }
 
     {
-      TEST("MipWavetable: bounded and finite at the limits");
-      MipWavetable* osc = MipWavetable::create(SR, 4, 2048);
+      TEST("MipWavetableOscillator: bounded and finite at the limits");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 4, 2048);
       for(size_t f = 0; f < 4; ++f){
         for(size_t i = 0; i < 2048; ++i)
           src[i] = f == 0 ? 2.0f * i / 2048 - 1 : (i < 1024) == (f & 1) ? 1 : -1;
@@ -670,11 +670,11 @@ public:
       CHECK(!osc->setFrame(4, src, 2048));
       CHECK(!osc->setFrame(0, src, 4096));
       CHECK(!osc->setFrame(0, src, 1000));
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
     {
-      TEST("MipWavetable: frames never loaded are the sine; a NaN or huge source sample is 0");
-      MipWavetable* osc = MipWavetable::create(SR, 4, 2048);
+      TEST("MipWavetableOscillator: frames never loaded are the sine; a NaN or huge source sample is 0");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 4, 2048);
       osc->setFrameCount(4);
       osc->setFrequency(440);
       for(float p : {0.0f, 0.5f, 1.0f}){
@@ -715,7 +715,7 @@ public:
           finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 1.5f;
       }
       CHECK(finite);
-      MipWavetable::destroy(osc);
+      MipWavetableOscillator::destroy(osc);
     }
 
     delete[] buf;

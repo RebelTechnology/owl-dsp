@@ -4,10 +4,10 @@
 #include "owlmath.h"
 #include "FloatArray.h"
 #include "Oscillator.h"
-#include "MipWavetable.h"
+#include "MipWavetableOscillator.h"
 
 /**
- * Wavetable warp oscillator: reads a MipWavetable bank's band-limited tables
+ * Wavetable warp oscillator: reads a MipWavetableOscillator bank's band-limited tables
  * through one of four warps, the wavetable modes of NI Massive (its
  * Intensity knob: Bend, Formant, Spectrum [NI Massive manual]) plus hard
  * sync. One amount
@@ -36,14 +36,14 @@
  *    fundamental, a sine.
  *  - SYNC, amount 0 to 1: hard sync. A slave reads the table at r times the
  *    phase, r = SYNC_MAX^amount, and restarts at each cycle; the step and
- *    slope change at the restart are band-limited with BlepOsc's
+ *    slope change at the restart are band-limited with BlepOscillator's
  *    four-point PolyBLEP and PolyBLAMP residuals [Valimaki, Pekonen and Nam
  *    2012], at the restart's sub-sample time.
  *
  * Alias safety. A warp that raises harmonics plays a mip level chosen for
  * the raised bandwidth: level j, holding harmonics up to K_j, sounds up to
- * s K_j + e harmonics, s the speed-up and e the extra lines, and WtWarp asks
- * the bank (MipWavetable::getMip()) for the level of an increment dt s /
+ * s K_j + e harmonics, s the speed-up and e the extra lines, and WavetableWarpOscillator asks
+ * the bank (MipWavetableOscillator::getMip()) for the level of an increment dt s /
  * (1 - 2 e dt), the one at which (s K_j + e) dt <= 1/2. BEND: s = 1 + |A|,
  * e = BEND_LINES, past Carson's rule since the Bessel tails of the high
  * levels' few harmonics fall slowly (fewer for |A| under BEND_SMALL, so
@@ -54,7 +54,7 @@
  * its weight is 0, so sweeping r adds no step. SYNC: s = r, e = 0; the
  * restart's discontinuities in the second and higher derivatives are not
  * corrected, so its alias grows with pitch as hard sync's does
- * (tests/patches/WtWarpTestPatch.hpp has the figures).
+ * (tests/patches/WavetableWarpOscillatorTestPatch.hpp has the figures).
  *
  * Top notes. Where even the bank's last level, its fundamental, would pass
  * fs/2 under the warp, the warp is limited instead: |A| or r is held to the
@@ -63,7 +63,7 @@
  * audible, with less warp, wherever the bank sounds, and amount 0 above
  * that. The level and the limit are chosen once per CHUNK samples from the
  * chunk's peak increment and largest amount; the level is ramped, as in
- * MipWavetable, the limit held.
+ * MipWavetableOscillator, the limit held.
  *
  * The bank is shared, not owned: any number of WtWarps (voices) may read one
  * bank, which must outlive them, and its frames may be rebuilt or reloaded
@@ -75,7 +75,7 @@
  * has LATENCY samples of delay, the PolyBLEP's, so changing modes keeps the
  * timing. No allocation outside create().
  */
-class WtWarp : public Oscillator {
+class WavetableWarpOscillator : public Oscillator {
 public:
   enum Mode { BEND, FORMANT, SPECTRAL, SYNC };
   /** Samples rendered per mip decision */
@@ -96,14 +96,14 @@ public:
   static constexpr float WINDOW_EDGE = 0.05f;
 
 private:
-  static constexpr size_t LEVELS = MipWavetable::MAX_LEVELS;
+  static constexpr size_t LEVELS = MipWavetableOscillator::MAX_LEVELS;
   static constexpr uint32_t SINE_BITS = 9;
   static constexpr size_t SINE_SIZE = (size_t)1 << SINE_BITS;
   static constexpr float MAX_INC = 0.49999f;
   static constexpr float PHASE = 4294967296.0f;           // 2^32
   static constexpr float UNIT = 2.3283064365386963e-10f;  // 2^-32
 
-  MipWavetable* bank;
+  MipWavetableOscillator* bank;
   float mul;
   size_t levels;
   const float* base[LEVELS]; // level j of frame 0
@@ -187,7 +187,7 @@ private:
     return y;
   }
 
-  /** BlepOsc's FOUR_POINT residuals: a step of h and a slope change of c
+  /** BlepOscillator's FOUR_POINT residuals: a step of h and a slope change of c
    * (per sample), d samples before the sample in acc[2], 0 <= d <= 1 */
   void correct(float d, float h, float c){
     h *= 1.0f / 213;
@@ -243,13 +243,13 @@ private:
       return -64;
     return log2f(twoK0 * peak / den);
   }
-  /** The mip coordinate at u = log2(2 K_0 inc): MipWavetable::getMip()'s
+  /** The mip coordinate at u = log2(2 K_0 inc): MipWavetableOscillator::getMip()'s
    * map, and levels from MAX_INC on */
   float mipOfLog(float u) const {
     if(u >= logMax)
       return (float)levels;
     float fl = floorf(u);
-    float x = (u - fl - (1 - MipWavetable::MIP_FADE)) * (1 / MipWavetable::MIP_FADE);
+    float x = (u - fl - (1 - MipWavetableOscillator::MIP_FADE)) * (1 / MipWavetableOscillator::MIP_FADE);
     return std::clamp(fl + 1 + std::clamp(x, 0.0f, 1.0f), 0.0f, (float)levels);
   }
 
@@ -437,10 +437,10 @@ private:
 
 public:
   /** @param bank the tables to read, shared, which must outlive this */
-  WtWarp(MipWavetable* bank) : bank(bank) {
+  WavetableWarpOscillator(MipWavetableOscillator* bank) : bank(bank) {
     mul = 1.0f / bank->getSampleRate();
     levels = bank->getLevels();
-    fadeInc = exp2f(-1 - MipWavetable::MIP_FADE);
+    fadeInc = exp2f(-1 - MipWavetableOscillator::MIP_FADE);
     twoK0 = 2.0f * bank->getHarmonics(0);
     logMax = log2f(twoK0 * MAX_INC);
     for(size_t j = 0; j < levels; ++j){
@@ -455,7 +455,7 @@ public:
       sine[i] = sinf(2 * float(M_PI) * i / SINE_SIZE);
   }
 
-  MipWavetable* getBank() const {
+  MipWavetableOscillator* getBank() const {
     return bank;
   }
   void setSampleRate(float sr){
@@ -553,10 +553,10 @@ public:
     render<true>(output.getData(), fm.getData(), output.getSize());
   }
 
-  static WtWarp* create(MipWavetable* bank){
-    return new WtWarp(bank);
+  static WavetableWarpOscillator* create(MipWavetableOscillator* bank){
+    return new WavetableWarpOscillator(bank);
   }
-  static void destroy(WtWarp* osc){
+  static void destroy(WavetableWarpOscillator* osc){
     delete osc;
   }
 };

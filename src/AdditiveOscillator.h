@@ -74,7 +74,7 @@
  * Memory: 14 words per partial, allocated by create(); nothing while
  * processing.
  */
-class AdditiveBank : public Oscillator {
+class AdditiveOscillator : public Oscillator {
 public:
   static constexpr float MAX_CUTOFF = 0.5f; // of fs
   /** setEnvelopeRate()'s largest, keeping the envelope's sample count in range */
@@ -113,7 +113,7 @@ private:
   float* ramp;
   float* goal;
 
-  AdditiveBank(float sr, size_t size, State* state, Partial* partial, uint32_t* list,
+  AdditiveOscillator(float sr, size_t size, State* state, Partial* partial, uint32_t* list,
                float* ramp, float* goal)
     : sr(sr), size(size), cutoff(DEFAULT_CUTOFF * sr), state(state), partial(partial),
       list(list), ramp(ramp), goal(goal) {
@@ -554,16 +554,16 @@ public:
     return y;
   }
 
-  static AdditiveBank* create(float sr, size_t partials){
+  static AdditiveOscillator* create(float sr, size_t partials){
     // the per-sample state first, so that it takes the fastest heap segment
     State* state = new State[partials];
     Partial* partial = new Partial[partials];
     uint32_t* list = new uint32_t[partials];
     float* ramp = new float[partials];
     float* goal = new float[partials];
-    return new AdditiveBank(sr, partials, state, partial, list, ramp, goal);
+    return new AdditiveOscillator(sr, partials, state, partial, list, ramp, goal);
   }
-  static void destroy(AdditiveBank* obj){
+  static void destroy(AdditiveOscillator* obj){
     delete[] obj->state;
     delete[] obj->partial;
     delete[] obj->list;

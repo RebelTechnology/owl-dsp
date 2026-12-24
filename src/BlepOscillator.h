@@ -49,7 +49,7 @@
  * after (its mean is 2 pw - 1), triangle -1 at phase 0 and +1 at 0.5.
  * Allocation free; create() and destroy() for symmetry with the library.
  */
-class BlepOsc : public Oscillator {
+class BlepOscillator : public Oscillator {
 public:
   enum Waveform { SAW, PULSE, TRIANGLE };
   enum Quality { NAIVE, TWO_POINT, FOUR_POINT };
@@ -492,8 +492,8 @@ private:
   }
 
 public:
-  BlepOsc(float sr = 48000): mul(1.0f / sr) {}
-  BlepOsc(float freq, float sr): mul(1.0f / sr) {
+  BlepOscillator(float sr = 48000): mul(1.0f / sr) {}
+  BlepOscillator(float freq, float sr): mul(1.0f / sr) {
     setFrequency(freq);
     rfreq = nfreq;
   }
@@ -636,13 +636,13 @@ public:
     });
   }
 
-  static BlepOsc* create(float sr){
-    return new BlepOsc(sr);
+  static BlepOscillator* create(float sr){
+    return new BlepOscillator(sr);
   }
-  static BlepOsc* create(float freq, float sr){
-    return new BlepOsc(freq, sr);
+  static BlepOscillator* create(float freq, float sr){
+    return new BlepOscillator(freq, sr);
   }
-  static void destroy(BlepOsc* osc){
+  static void destroy(BlepOscillator* osc){
     delete osc;
   }
 };

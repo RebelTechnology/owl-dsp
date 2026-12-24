@@ -1,8 +1,8 @@
 #include "TestPatch.hpp"
-#include "FmOp.h"
+#include "FmVoice.h"
 
 /*
- * Unit test for FmOp.h.
+ * Unit test for FmVoice.h.
  *
  * Known answers: a two-operator tone's sidebands against the Bessel
  * functions J_k(I), from the operators alone and through a voice whose
@@ -23,7 +23,7 @@
  * 6's aliasing in each mode, and the spectrum limit's index against the
  * Bessel harmonics of self-PM.
  */
-class FmOpTestPatch : public TestPatch {
+class FmVoiceTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   // an output level step: an eighth of an octave
@@ -108,7 +108,7 @@ public:
   // The chart's network in double precision: operators at gains g (0 for
   // off), the phases the FmOps' own, modulation scale 2 cycles a unit,
   // feedback fbs cycles a unit of the mean of two outputs
-  static void reference(int a, const FmOp* ops0, const double* g, double fbs, double* out, size_t n){
+  static void reference(int a, const FmOperator* ops0, const double* g, double fbs, double* out, size_t n){
     const Chart& c = chart(a);
     bool mod[7][7] = {};
     for(const char* e = c.edges; e[0] && e[1]; e += e[2] ? 3 : 2)
@@ -230,7 +230,7 @@ public:
     return v->getOperatorGain(0);
   }
 
-  FmOpTestPatch(){
+  FmVoiceTestPatch(){
     FmSineTable* table = FmSineTable::create();
     {
       TEST("FmSineTable: within 4.7e-6 of sin");
@@ -242,7 +242,7 @@ public:
         debugMessage("worst", (float)worst);
     }
     {
-      TEST("FmOp: two-operator sidebands within 0.05 dB of J_k(I)");
+      TEST("FmOperator: two-operator sidebands within 0.05 dB of J_k(I)");
       // carrier 8 kHz, modulator 400 Hz: every sideband to +-15 inside
       // (0, fs/2), on whole periods of a 1 s window
       const size_t n = 48000;
@@ -251,7 +251,7 @@ public:
       const float idx[] = {1, 2, 5};
       double worst = 0, worstPower = 0;
       for(float I : idx){
-        FmOp m, c;
+        FmOperator m, c;
         m.setFrequency(400, SR);
         c.setFrequency(8000, SR);
         float g = I / (2 * (float)M_PI * FmAlgo::MOD_CYCLES);
@@ -521,7 +521,7 @@ public:
       for(int a = 0; a < 32; ++a){
         algo->setAlgorithm(a);
         for(int set = 1; set < 64; ++set){
-          FmOp ops[6], ops2[6];
+          FmOperator ops[6], ops2[6];
           float g[6], am[6];
           double gd[6];
           for(int k = 0; k < 6; ++k){
@@ -588,7 +588,7 @@ public:
       double peak = 0, drift = 0;
       for(int fb = 0; fb <= 7; ++fb){
         for(float f : hz){
-          FmOp ops[6];
+          FmOperator ops[6];
           ops[5].setFrequency(f, SR);
           float g[6] = {0, 0, 0, 0, 0, 1}, am[6];
           for(int k = 0; k < 6; ++k)
@@ -632,7 +632,7 @@ public:
         for(int h = 0; h < 4; ++h){
           float f = hz[h];
           float fs = FmVoice::feedbackScale(fb);
-          FmOp ops[6];
+          FmOperator ops[6];
           ops[5].setFrequency(f, SR);
           float g[6] = {0, 0, 0, 0, 0, 1}, am[6];
           for(int k = 0; k < 6; ++k)
@@ -737,7 +737,7 @@ public:
         float limited = FmVoice::feedbackScale(6) * v->getModulationScale(5) / FmAlgo::MOD_CYCLES;
         for(int u = 0; u < 2; ++u){
           float fs = u ? FmVoice::feedbackScale(6) : limited;
-          FmOp ops[6];
+          FmOperator ops[6];
           ops[5].setFrequency(f, SR);
           float g[6] = {0, 0, 0, 0, 0, 1}, am[6];
           for(int k = 0; k < 6; ++k)

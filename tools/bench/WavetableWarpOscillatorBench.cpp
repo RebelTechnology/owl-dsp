@@ -1,9 +1,9 @@
 /*
- * Host micro-benchmark: WtWarp (WtWarp.h) at block size 32 on a 64-frame
+ * Host micro-benchmark: WavetableWarpOscillator (WavetableWarpOscillator.h) at block size 32 on a 64-frame
  * bank of 256-sample frames (WaveEdit's layout), each mode at a mid amount
  * with the position ramped every block, at 110 Hz, 440 Hz and 4 kHz, and
- * BEND with through-zero FM; against the bank played by MipWavetable itself
- * (scanning, as MipWavetableBench's "scan").
+ * BEND with through-zero FM; against the bank played by MipWavetableOscillator itself
+ * (scanning, as MipWavetableOscillatorBench's "scan").
  * Prints ns and timestamp counter cycles (x86 only; the TSC runs at the
  * nominal clock, not the boosted one) per sample. Relative figures for one
  * machine only, not a device's CPU. The best of 25 short runs, to
@@ -11,7 +11,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/WtWarpBench
+ *   make bench && build/native/bench/WavetableWarpOscillatorBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "WtWarp.h"
+#include "WavetableWarpOscillator.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -69,12 +69,12 @@ int main(){
       float t = 2 * float(M_PI) * i / 256;
       bank[f * 256 + i] = sinf(t) + (f / 63.0f) * 0.5f * sinf(7 * t) + 0.2f * sinf((1 + f % 9) * t);
     }
-  MipWavetable* wb = MipWavetable::create(FloatArray(bank, 64 * 256), 256, SR);
-  WtWarp* osc = WtWarp::create(wb);
+  MipWavetableOscillator* wb = MipWavetableOscillator::create(FloatArray(bank, 64 * 256), 256, SR);
+  WavetableWarpOscillator* osc = WavetableWarpOscillator::create(wb);
   const char* names[] = {"BEND", "FORMANT", "SPECTRAL", "SYNC", "BEND TZFM"};
   const float amounts[] = {0.6f, 0.5f, 0.3f, 0.5f, 0.6f};
   const float freqs[] = {110, 440, 4000};
-  printf("%-18s %-6s %10s %12s\n", "oscillator", "Hz", "ns/smp", "cycles/smp");
+  printf("%-35s %-6s %10s %12s\n", "oscillator", "Hz", "ns/smp", "cycles/smp");
   for(float f : freqs){
     wb->setFrequency(f);
     wb->reset();
@@ -86,9 +86,9 @@ int main(){
         sink = out[0];
       }
     });
-    printf("%-18s %-6.0f %10.3f %12.2f\n", "MipWavetable scan", f, c.ns, c.cycles);
+    printf("%-35s %-6.0f %10.3f %12.2f\n", "MipWavetableOscillator scan", f, c.ns, c.cycles);
     for(int m = 0; m < 5; ++m){
-      osc->setMode((WtWarp::Mode)(m == 4 ? 0 : m));
+      osc->setMode((WavetableWarpOscillator::Mode)(m == 4 ? 0 : m));
       osc->setAmount(amounts[m]);
       osc->setFrequency(f);
       osc->reset();
@@ -103,10 +103,10 @@ int main(){
           sink = out[0];
         }
       });
-      printf("WtWarp %-11s %-6.0f %10.3f %12.2f\n", names[m], f, c.ns, c.cycles);
+      printf("WavetableWarpOscillator %-11s %-6.0f %10.3f %12.2f\n", names[m], f, c.ns, c.cycles);
     }
   }
-  WtWarp::destroy(osc);
-  MipWavetable::destroy(wb);
+  WavetableWarpOscillator::destroy(osc);
+  MipWavetableOscillator::destroy(wb);
   return 0;
 }

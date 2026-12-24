@@ -1,8 +1,8 @@
 #include "TestPatch.hpp"
-#include "BlepOsc.h"
+#include "BlepOscillator.h"
 
 /*
- * Unit test for BlepOsc (BlepOsc.h).
+ * Unit test for BlepOscillator (BlepOscillator.h).
  *
  * Every waveform, quality, sync mode and through-zero FM matches a
  * brute-force reference: the naive waveform evaluated on a grid of M points
@@ -18,24 +18,24 @@
  * and bounded, finite output at the frequency limits, in either direction,
  * with full-depth FM and sync.
  */
-class BlepOscTestPatch : public TestPatch {
+class BlepOscillatorTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   static constexpr int M = 1024;
 
   struct Case {
-    BlepOsc::Waveform wave;
-    BlepOsc::Quality quality;
-    BlepOsc::SyncMode sync;
+    BlepOscillator::Waveform wave;
+    BlepOscillator::Quality quality;
+    BlepOscillator::SyncMode sync;
     float freq;   // Hz
     float master; // Hz
     float fmDepth; // through-zero FM index, a sine at fmFreq
     float fmFreq;
   };
 
-  static double kernel(BlepOsc::Quality q, double t){
+  static double kernel(BlepOscillator::Quality q, double t){
     t = fabs(t);
-    if(q == BlepOsc::TWO_POINT)
+    if(q == BlepOscillator::TWO_POINT)
       return t < 1 ? 1 - t : 0;
     if(t < 1)
       return (131 - 144 * t * t + 54 * t * t * t) / 213;
@@ -45,15 +45,15 @@ public:
   }
 
   struct Ref {
-    BlepOsc::Waveform wave;
-    BlepOsc::SyncMode sync;
+    BlepOscillator::Waveform wave;
+    BlepOscillator::SyncMode sync;
     double pw, window;
     double phase = 0, mphase = 0, dir = 1;
     double value() const {
       switch(wave){
-      case BlepOsc::SAW:
+      case BlepOscillator::SAW:
         return 2 * phase - 1;
-      case BlepOsc::PULSE:
+      case BlepOscillator::PULSE:
         return phase < pw ? 1 : -1;
       default:
         return phase < 0.5 ? 4 * phase - 1 : 3 - 4 * phase;
@@ -63,7 +63,7 @@ public:
     // and master increment mdt
     void advance(double dt, double mdt){
       phase += dir * dt;
-      if(sync != BlepOsc::SYNC_OFF){
+      if(sync != BlepOscillator::SYNC_OFF){
         mphase += mdt;
         if(mphase >= 1){
           mphase -= 1;
@@ -72,12 +72,12 @@ public:
           double back = since * dir * dt;
           double p = phase - back; // the slave phase at the reset
           p -= floor(p);
-          if(sync == BlepOsc::SYNC_REVERSE){
+          if(sync == BlepOscillator::SYNC_REVERSE){
             dir = -dir;
             phase = p + since * dir * dt;
           }else{
             bool forward = dir * dt >= 0;
-            if(sync == BlepOsc::SYNC_HARD || (forward ? p >= 1 - window : p <= window))
+            if(sync == BlepOscillator::SYNC_HARD || (forward ? p >= 1 - window : p <= window))
               phase = (forward ? 0 : 1) + since * dir * dt;
           }
         }
@@ -86,9 +86,9 @@ public:
     }
   };
 
-  /** Largest |BlepOsc - reference| over n samples after the first 8 */
+  /** Largest |BlepOscillator - reference| over n samples after the first 8 */
   static double compare(const Case& c, size_t n, float* out = nullptr){
-    BlepOsc* osc = BlepOsc::create(c.freq, SR);
+    BlepOscillator* osc = BlepOscillator::create(c.freq, SR);
     osc->setWaveform(c.wave);
     osc->setQuality(c.quality);
     osc->setSyncMode(c.sync);
@@ -117,7 +117,7 @@ public:
       }
     }
     int latency = osc->getLatency();
-    int half = c.quality == BlepOsc::FOUR_POINT ? 2 : 1;
+    int half = c.quality == BlepOscillator::FOUR_POINT ? 2 : 1;
     double worst = 0;
     for(size_t i = 8; i < n; ++i){
       double centre = (double)i - latency; // y[i] is the filtered x at this time
@@ -135,7 +135,7 @@ public:
     }
     delete[] x;
     delete[] y;
-    BlepOsc::destroy(osc);
+    BlepOscillator::destroy(osc);
     return worst;
   }
 
@@ -146,23 +146,23 @@ public:
     return true;
   }
 
-  BlepOscTestPatch(){
+  BlepOscillatorTestPatch(){
     // 2^-10 multiples of the sample rate: 37 * 46.875 Hz and 16 * 46.875 Hz
     const float F = 37 * SR / 1024, MF = 16 * SR / 1024;
-    const BlepOsc::Waveform waves[] = {BlepOsc::SAW, BlepOsc::PULSE, BlepOsc::TRIANGLE};
-    const BlepOsc::Quality qualities[] = {BlepOsc::TWO_POINT, BlepOsc::FOUR_POINT};
+    const BlepOscillator::Waveform waves[] = {BlepOscillator::SAW, BlepOscillator::PULSE, BlepOscillator::TRIANGLE};
+    const BlepOscillator::Quality qualities[] = {BlepOscillator::TWO_POINT, BlepOscillator::FOUR_POINT};
     {
-      TEST("BlepOsc: free running, each waveform and quality, matches the reference");
+      TEST("BlepOscillator: free running, each waveform and quality, matches the reference");
       for(auto w : waves)
         for(auto q : qualities){
-          CHECK(compare({w, q, BlepOsc::SYNC_OFF, F, 0, 0, 0}, 1200) < 0.002);
-          CHECK(compare({w, q, BlepOsc::SYNC_OFF, -F, 0, 0, 0}, 1200) < 0.002);
-          CHECK(compare({w, q, BlepOsc::SYNC_OFF, 11 * SR / 1024, 0, 0, 0}, 1200) < 0.002);
+          CHECK(compare({w, q, BlepOscillator::SYNC_OFF, F, 0, 0, 0}, 1200) < 0.002);
+          CHECK(compare({w, q, BlepOscillator::SYNC_OFF, -F, 0, 0, 0}, 1200) < 0.002);
+          CHECK(compare({w, q, BlepOscillator::SYNC_OFF, 11 * SR / 1024, 0, 0, 0}, 1200) < 0.002);
         }
     }
     {
-      TEST("BlepOsc: hard, soft and reversing sync match the reference");
-      const BlepOsc::SyncMode modes[] = {BlepOsc::SYNC_HARD, BlepOsc::SYNC_SOFT, BlepOsc::SYNC_REVERSE};
+      TEST("BlepOscillator: hard, soft and reversing sync match the reference");
+      const BlepOscillator::SyncMode modes[] = {BlepOscillator::SYNC_HARD, BlepOscillator::SYNC_SOFT, BlepOscillator::SYNC_REVERSE};
       for(auto m : modes)
         for(auto w : waves)
           for(auto q : qualities){
@@ -171,17 +171,17 @@ public:
           }
     }
     {
-      TEST("BlepOsc: through-zero FM matches the reference");
+      TEST("BlepOscillator: through-zero FM matches the reference");
       for(auto w : waves)
         for(auto q : qualities){
-          CHECK(compare({w, q, BlepOsc::SYNC_OFF, F, 0, 2.0f, 431}, 1500) < 0.01);
-          CHECK(compare({w, q, BlepOsc::SYNC_HARD, F, MF, 1.5f, 431}, 1500) < 0.01);
+          CHECK(compare({w, q, BlepOscillator::SYNC_OFF, F, 0, 2.0f, 431}, 1500) < 0.01);
+          CHECK(compare({w, q, BlepOscillator::SYNC_HARD, F, MF, 1.5f, 431}, 1500) < 0.01);
         }
     }
     {
-      TEST("BlepOsc: the naive output is the waveform itself");
-      BlepOsc* osc = BlepOsc::create(F, SR);
-      osc->setQuality(BlepOsc::NAIVE);
+      TEST("BlepOscillator: the naive output is the waveform itself");
+      BlepOscillator* osc = BlepOscillator::create(F, SR);
+      osc->setQuality(BlepOscillator::NAIVE);
       CHECK_EQUAL(osc->getLatency(), 0);
       float p = 0;
       bool same = true;
@@ -192,13 +192,13 @@ public:
         same = same && fabsf(osc->generate() - (2 * p - 1)) < 1e-6f;
       }
       CHECK(same);
-      BlepOsc::destroy(osc);
+      BlepOscillator::destroy(osc);
     }
     {
-      TEST("BlepOsc: frequency from the period, within 0.001%");
+      TEST("BlepOscillator: frequency from the period, within 0.001%");
       const float freqs[] = {27.5f, 440, 4186, 15000, -440};
       for(float f : freqs){
-        BlepOsc* osc = BlepOsc::create(f, SR);
+        BlepOscillator* osc = BlepOscillator::create(f, SR);
         const double dt = fabs(f) / SR;
         double first = -1, last = -1, prev = 0;
         int count = 0;
@@ -216,15 +216,15 @@ public:
           prev = p;
         }
         CHECK_RELATIVE(fabs(f), (count - 1) * SR / (last - first), 1e-5);
-        BlepOsc::destroy(osc);
+        BlepOscillator::destroy(osc);
       }
     }
     {
-      TEST("BlepOsc: pulse mean is 2 pw - 1");
+      TEST("BlepOscillator: pulse mean is 2 pw - 1");
       const float widths[] = {0.05f, 0.3f, 0.5f, 0.9f};
       for(float pw : widths){
-        BlepOsc* osc = BlepOsc::create(440, SR);
-        osc->setWaveform(BlepOsc::PULSE);
+        BlepOscillator* osc = BlepOscillator::create(440, SR);
+        osc->setWaveform(BlepOscillator::PULSE);
         osc->setPulseWidth(pw);
         osc->generate();
         double sum = 0;
@@ -232,18 +232,18 @@ public:
         for(int i = 0; i < n; ++i)
           sum += osc->generate();
         CHECK_CLOSE(sum / n, 2 * pw - 1, 2e-3);
-        BlepOsc::destroy(osc);
+        BlepOscillator::destroy(osc);
       }
     }
     {
-      TEST("BlepOsc: block and per-sample rendering agree");
+      TEST("BlepOscillator: block and per-sample rendering agree");
       for(auto w : waves){
-        BlepOsc* a = BlepOsc::create(1234.5f, SR);
-        BlepOsc* b = BlepOsc::create(1234.5f, SR);
+        BlepOscillator* a = BlepOscillator::create(1234.5f, SR);
+        BlepOscillator* b = BlepOscillator::create(1234.5f, SR);
         a->setWaveform(w);
         b->setWaveform(w);
-        a->setSyncMode(BlepOsc::SYNC_HARD);
-        b->setSyncMode(BlepOsc::SYNC_HARD);
+        a->setSyncMode(BlepOscillator::SYNC_HARD);
+        b->setSyncMode(BlepOscillator::SYNC_HARD);
         a->setSyncFrequency(456.7f);
         b->setSyncFrequency(456.7f);
         a->generate();
@@ -257,8 +257,8 @@ public:
         }
         CHECK(worst < 1e-5f);
         FloatArray::destroy(y);
-        BlepOsc::destroy(a);
-        BlepOsc::destroy(b);
+        BlepOscillator::destroy(a);
+        BlepOscillator::destroy(b);
       }
     }
     {
@@ -266,22 +266,22 @@ public:
       // unsynced waveform through the general loop: the unsynced fast path
       // must give the same bits, frequency ramps, FM through zero, negative
       // frequencies, pulse width changes and phase jumps included.
-      TEST("BlepOsc: the unsynced fast path matches the general loop to the bit");
-      const BlepOsc::Quality all[] = {BlepOsc::NAIVE, BlepOsc::TWO_POINT, BlepOsc::FOUR_POINT};
+      TEST("BlepOscillator: the unsynced fast path matches the general loop to the bit");
+      const BlepOscillator::Quality all[] = {BlepOscillator::NAIVE, BlepOscillator::TWO_POINT, BlepOscillator::FOUR_POINT};
       float ya[97], yb[97], fm[97];
       long differ = 0, total = 0;
       for(auto w : waves)
         for(auto q : all)
           for(int api = 0; api < 3; ++api){
-            BlepOsc* a = BlepOsc::create(440, SR);
-            BlepOsc* b = BlepOsc::create(440, SR);
-            BlepOsc* both[] = {a, b};
-            for(BlepOsc* o : both){
+            BlepOscillator* a = BlepOscillator::create(440, SR);
+            BlepOscillator* b = BlepOscillator::create(440, SR);
+            BlepOscillator* both[] = {a, b};
+            for(BlepOscillator* o : both){
               o->setWaveform(w);
               o->setQuality(q);
               o->setPulseWidth(0.37f);
             }
-            b->setSyncMode(BlepOsc::SYNC_HARD);
+            b->setSyncMode(BlepOscillator::SYNC_HARD);
             b->setSyncFrequency(0);
             uint32_t seed = 7 + api;
             auto rnd = [&seed]{
@@ -292,7 +292,7 @@ public:
               size_t n = 1 + 2 * (size_t)(rnd() * 48); // odd, 1 to 95
               float hz = 20 * powf(1000, rnd()) * (rnd() < 0.1f ? -1 : 1);
               float r = rnd();
-              for(BlepOsc* o : both){
+              for(BlepOscillator* o : both){
                 o->setFrequency(hz);
                 if(r < 0.1f)
                   o->setPulseWidth(r * 10);
@@ -303,7 +303,7 @@ public:
               for(size_t i = 0; i < n; ++i)
                 fm[i] = api == 1 ? depth * sinf(0.05f * (k * 97 + i)) - 0.5f * depth
                   : hz * (1 + 0.5f * sinf(0.03f * (k * 97 + i)));
-              for(BlepOsc* o : both){
+              for(BlepOscillator* o : both){
                 float* y = o == a ? ya : yb;
                 if(api == 0)
                   o->generate(FloatArray(y, n));
@@ -320,8 +320,8 @@ public:
                 differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
               total += n;
             }
-            BlepOsc::destroy(a);
-            BlepOsc::destroy(b);
+            BlepOscillator::destroy(a);
+            BlepOscillator::destroy(b);
           }
       CHECK_EQUAL(differ, 0);
       CHECK(total > 100000);
@@ -330,22 +330,22 @@ public:
       // Through-zero FM chunks: increments of either sign in one chunk,
       // whole blocks backwards, zero increments and increments past fs/2
       // (held there), at pulse widths 0 and 1 too.
-      TEST("BlepOsc: the unsynced fast path matches the general loop to the bit through zero");
-      const BlepOsc::Quality all[] = {BlepOsc::NAIVE, BlepOsc::TWO_POINT, BlepOsc::FOUR_POINT};
+      TEST("BlepOscillator: the unsynced fast path matches the general loop to the bit through zero");
+      const BlepOscillator::Quality all[] = {BlepOscillator::NAIVE, BlepOscillator::TWO_POINT, BlepOscillator::FOUR_POINT};
       float ya[128], yb[128], fm[128];
       long differ = 0, total = 0, mixed = 0, zeros = 0;
       for(auto w : waves)
         for(auto q : all)
           for(int api = 0; api < 2; ++api){
-            BlepOsc* a = BlepOsc::create(440, SR);
-            BlepOsc* b = BlepOsc::create(440, SR);
-            BlepOsc* both[] = {a, b};
-            for(BlepOsc* o : both){
+            BlepOscillator* a = BlepOscillator::create(440, SR);
+            BlepOscillator* b = BlepOscillator::create(440, SR);
+            BlepOscillator* both[] = {a, b};
+            for(BlepOscillator* o : both){
               o->setWaveform(w);
               o->setQuality(q);
               o->setPulseWidth(0.63f);
             }
-            b->setSyncMode(BlepOsc::SYNC_HARD);
+            b->setSyncMode(BlepOscillator::SYNC_HARD);
             b->setSyncFrequency(0);
             uint32_t seed = 101 + api;
             auto rnd = [&seed]{
@@ -356,7 +356,7 @@ public:
               size_t n = 1 + (size_t)(rnd() * 127);
               float hz = 20 * powf(1000, rnd()) * (rnd() < 0.3f ? -1 : 1);
               float r = rnd();
-              for(BlepOsc* o : both){
+              for(BlepOscillator* o : both){
                 o->setFrequency(hz);
                 if(r < 0.05f)
                   o->setPulseWidth(r < 0.025f ? 0 : 1);
@@ -384,7 +384,7 @@ public:
                 }
                 mixed += neg && pos;
               }
-              for(BlepOsc* o : both){
+              for(BlepOscillator* o : both){
                 float* y = o == a ? ya : yb;
                 if(api == 0)
                   o->generate(FloatArray(y, n), FloatArray(fm, n));
@@ -395,8 +395,8 @@ public:
                 differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
               total += n;
             }
-            BlepOsc::destroy(a);
-            BlepOsc::destroy(b);
+            BlepOscillator::destroy(a);
+            BlepOscillator::destroy(b);
           }
       CHECK_EQUAL(differ, 0);
       CHECK(mixed > 1000);
@@ -407,25 +407,25 @@ public:
       // the saw's bits at either kernel, frequency ramps either side of
       // zero and phase jumps included, and nothing rendered where it
       // declines
-      TEST("BlepOsc: mix matches generate and a mix to the bit");
-      const BlepOsc::Quality all[] = {BlepOsc::NAIVE, BlepOsc::TWO_POINT, BlepOsc::FOUR_POINT};
+      TEST("BlepOscillator: mix matches generate and a mix to the bit");
+      const BlepOscillator::Quality all[] = {BlepOscillator::NAIVE, BlepOscillator::TWO_POINT, BlepOscillator::FOUR_POINT};
       float ya[128], yb[128], tmp[128];
       long differ = 0, total = 0, declined = 0, wrong = 0;
       for(auto w : waves)
         for(auto q : all)
           for(int sync = 0; sync < 2; ++sync){
-            BlepOsc* a = BlepOsc::create(440, SR);
-            BlepOsc* b = BlepOsc::create(440, SR);
-            BlepOsc* both[] = {a, b};
-            for(BlepOsc* o : both){
+            BlepOscillator* a = BlepOscillator::create(440, SR);
+            BlepOscillator* b = BlepOscillator::create(440, SR);
+            BlepOscillator* both[] = {a, b};
+            for(BlepOscillator* o : both){
               o->setWaveform(w);
               o->setQuality(q);
               if(sync){
-                o->setSyncMode(BlepOsc::SYNC_HARD);
+                o->setSyncMode(BlepOscillator::SYNC_HARD);
                 o->setSyncFrequency(150);
               }
             }
-            const bool fused = w == BlepOsc::SAW && q != BlepOsc::NAIVE && !sync;
+            const bool fused = w == BlepOscillator::SAW && q != BlepOscillator::NAIVE && !sync;
             uint32_t seed = 211 + sync;
             auto rnd = [&seed]{
               seed = seed * 1664525u + 1013904223u;
@@ -436,7 +436,7 @@ public:
               float hz = 20 * powf(1000, rnd()) * (rnd() < 0.2f ? -1 : 1);
               float r = rnd();
               float g = rnd(), d = rnd() < 0.5f ? 0 : (rnd() - 0.5f) / n;
-              for(BlepOsc* o : both){
+              for(BlepOscillator* o : both){
                 o->setFrequency(hz);
                 if(r > 0.95f)
                   o->setPhase(r * 40);
@@ -461,8 +461,8 @@ public:
                 differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
               total += n;
             }
-            BlepOsc::destroy(a);
-            BlepOsc::destroy(b);
+            BlepOscillator::destroy(a);
+            BlepOscillator::destroy(b);
           }
       CHECK_EQUAL(differ, 0);
       CHECK_EQUAL(wrong, 0);
@@ -470,9 +470,9 @@ public:
       CHECK(total > 50000);
     }
     {
-      TEST("BlepOsc: a pulse width change ramps over the block");
-      BlepOsc* osc = BlepOsc::create(100, SR);
-      osc->setWaveform(BlepOsc::PULSE);
+      TEST("BlepOscillator: a pulse width change ramps over the block");
+      BlepOscillator* osc = BlepOscillator::create(100, SR);
+      osc->setWaveform(BlepOscillator::PULSE);
       FloatArray y = FloatArray::create(480);
       osc->generate(y);
       // the edge at pw moves by 0.1 of a cycle over the next 480 samples
@@ -486,17 +486,17 @@ public:
           edge = i;
       CHECK(edge > 240 && edge < 290);
       FloatArray::destroy(y);
-      BlepOsc::destroy(osc);
+      BlepOscillator::destroy(osc);
     }
     {
-      TEST("BlepOsc: bounded and finite at the limits");
+      TEST("BlepOscillator: bounded and finite at the limits");
       const size_t n = 48000;
       float* y = new float[n];
       for(auto w : waves)
         for(auto q : qualities){
-          const BlepOsc::SyncMode modes[] = {BlepOsc::SYNC_OFF, BlepOsc::SYNC_HARD, BlepOsc::SYNC_SOFT, BlepOsc::SYNC_REVERSE};
+          const BlepOscillator::SyncMode modes[] = {BlepOscillator::SYNC_OFF, BlepOscillator::SYNC_HARD, BlepOscillator::SYNC_SOFT, BlepOscillator::SYNC_REVERSE};
           for(auto m : modes){
-            BlepOsc* osc = BlepOsc::create(SR, SR); // held to fs / 2
+            BlepOscillator* osc = BlepOscillator::create(SR, SR); // held to fs / 2
             osc->setWaveform(w);
             osc->setQuality(q);
             osc->setSyncMode(m);
@@ -512,14 +512,14 @@ public:
               y[i] = osc->generate(8 * (r - 0.5f));
             }
             CHECK(finiteAndBounded(y, n, 2.5f));
-            BlepOsc::destroy(osc);
+            BlepOscillator::destroy(osc);
           }
         }
       delete[] y;
     }
     {
-      TEST("BlepOsc: setPhase and reset");
-      BlepOsc* osc = BlepOsc::create(440, SR);
+      TEST("BlepOscillator: setPhase and reset");
+      BlepOscillator* osc = BlepOscillator::create(440, SR);
       osc->setPhase(float(M_PI));
       CHECK_CLOSE(osc->getPhase(), float(M_PI), 1e-6f);
       osc->setPhase(-float(M_PI) / 2);
@@ -527,7 +527,7 @@ public:
       osc->reset();
       CHECK_EQUAL(osc->getPhase(), 0.0f);
       CHECK_EQUAL(osc->getSyncPhase(), 0.0f);
-      BlepOsc::destroy(osc);
+      BlepOscillator::destroy(osc);
     }
   }
 };

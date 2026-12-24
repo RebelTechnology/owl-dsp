@@ -8,7 +8,7 @@
 
 /**
  * Six-operator FM in the manner of the Yamaha DX7: a sine-table operator
- * (FmOp), the DX7 envelope and level curves (FmEnvelope, FmPitchEnvelope),
+ * (FmOperator), the DX7 envelope and level curves (FmEnvelope, FmPitchEnvelope),
  * the 32 algorithms with averaged feedback, optionally oversampled
  * through a halfband decimator (FmAlgo, FmHalfband), the DX7 LFO (FmLfo),
  * a voice with pitch-dependent index limiting (FmVoice) and a DX7 voice
@@ -113,7 +113,7 @@ public:
  * One operator: a phase accumulator read through the sine table, phase
  * modulated by an input, its gain ramped linearly across a block.
  */
-class FmOp {
+class FmOperator {
 public:
   uint32_t phase = 0;
   uint32_t inc = 0;
@@ -351,7 +351,7 @@ public:
   }
   /**
    * With on, a self-feedback operator runs at twice the sample rate
-   * (FmOp::renderFeedback2x()); the feedback loops of algorithms 4 and 6
+   * (FmOperator::renderFeedback2x()); the feedback loops of algorithms 4 and 6
    * stay at the sample rate.
    */
   void setFeedbackOversampling(bool on){
@@ -379,7 +379,7 @@ public:
    * to a1[k] phase cycles a unit; the feedback operator's mean of two
    * outputs by f0 to f1 cycles a unit.
    */
-  void process(FmOp* ops, const FmSineTable* t, const float* g0, const float* g1,
+  void process(FmOperator* ops, const FmSineTable* t, const float* g0, const float* g1,
                const float* a0, const float* a1, float f0, float f1, float* out, size_t n){
     if(n == 0)
       return;
@@ -446,7 +446,7 @@ public:
    * process(), a sample at a time: the path for the feedback loops of
    * algorithms 4 and 6, and a reference for the others.
    */
-  void processSampleMajor(FmOp* ops, const FmSineTable* t, const float* g0, const float* g1,
+  void processSampleMajor(FmOperator* ops, const FmSineTable* t, const float* g0, const float* g1,
                           const float* a0, const float* a1, float f0, float f1, float* out, size_t n){
     const Routing& r = routing(alg);
     float g[OPS], dg[OPS], a[OPS], da[OPS];
@@ -1095,7 +1095,7 @@ private:
  * not band-limited by the index limit. setFeedbackMode() picks how it is
  * treated: FEEDBACK_OVERSAMPLED (the default) runs a self-feedback
  * operator at twice the sample rate through FmHalfband
- * (FmOp::renderFeedback2x()), which keeps msfa's harmonics within 0.6 dB
+ * (FmOperator::renderFeedback2x()), which keeps msfa's harmonics within 0.6 dB
  * to feedback 5 (2.3 dB at 6) and takes feedback 6's alias at 2 kHz
  * from -11.7 to -42 dB, A-weighted; feedback 6 and 7 are less noisy than
  * msfa's at low notes, 7 still noise-like. FEEDBACK_SPECTRUM_LIMIT
@@ -1133,7 +1133,7 @@ private:
   FmSineTable* table;
   bool ownTable;
   FmAlgo* algo;
-  FmOp ops[OPS];
+  FmOperator ops[OPS];
   FmEnvelope env[OPS];
   FmPitchEnvelope penv;
   FmPatch patch;

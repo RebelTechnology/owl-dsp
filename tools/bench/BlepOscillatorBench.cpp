@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: BlepOsc (BlepOsc.h) at block size 32, each waveform
+ * Host micro-benchmark: BlepOscillator (BlepOscillator.h) at block size 32, each waveform
  * at each quality, free running, with hard sync and with through-zero FM,
  * at 440 Hz and 4 kHz (more events per sample), against the stmlib core
  * PolyBlepOscillator wraps (its block renderer, saw and square).
@@ -12,7 +12,7 @@
  * specialised loops are not inlined and cost about twice as much); build and
  * run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/BlepOscBench
+ *   make bench && build/native/bench/BlepOscillatorBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "BlepOsc.h"
+#include "BlepOscillator.h"
 #include "polyblep/dsp/oscillator.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
@@ -74,12 +74,12 @@ int main(){
     for(int w = 0; w < 3; ++w)
       for(int q = 0; q < 3; ++q)
         for(int m = 0; m < 3; ++m){
-          BlepOsc* osc = BlepOsc::create(f, SR);
-          osc->setWaveform((BlepOsc::Waveform)w);
-          osc->setQuality((BlepOsc::Quality)q);
+          BlepOscillator* osc = BlepOscillator::create(f, SR);
+          osc->setWaveform((BlepOscillator::Waveform)w);
+          osc->setQuality((BlepOscillator::Quality)q);
           osc->setPulseWidth(0.3f);
           if(m == 1){
-            osc->setSyncMode(BlepOsc::SYNC_HARD);
+            osc->setSyncMode(BlepOscillator::SYNC_HARD);
             osc->setSyncFrequency(f / 2.37f);
           }
           Cost c = best(samples, [&]{
@@ -92,7 +92,7 @@ int main(){
             }
           });
           printf("%-9s %-8s %-10s %-6.0f %10.3f %12.2f\n", waves[w], qualities[q], modes[m], f, c.ns, c.cycles);
-          BlepOsc::destroy(osc);
+          BlepOscillator::destroy(osc);
         }
   for(float f : freqs){
     const float shapes[] = {0, 1};

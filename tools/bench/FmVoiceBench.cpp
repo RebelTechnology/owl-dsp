@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: a six-operator FmVoice (FmOp.h) at block size 32,
+ * Host micro-benchmark: a six-operator FmVoice (FmVoice.h) at block size 32,
  * every operator sounding (held at output level 99, ratios 1 to 6 at
  * A3), in algorithm 1 (two stacks), 5 (three pairs), 16 (one carrier, five
  * modulators), 32 (six carriers) and 4 (the operator 4 to 6 feedback loop,
@@ -7,7 +7,7 @@
  * default) and the index limit on; then algorithm 1 with the limit off
  * and with feedback 0; algorithms 1 and 32 in the DX7 and spectrum-limit
  * feedback modes; algorithm 1 with the LFO's pitch and amplitude
- * modulation; against one FmOp, modulated, rendering a block. Prints ns and timestamp counter
+ * modulation; against one FmOperator, modulated, rendering a block. Prints ns and timestamp counter
  * cycles (x86 only; the TSC runs at the nominal clock, not the boosted
  * one) per sample, and the voice's cost in operators (voice over one
  * operator).
@@ -22,7 +22,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/FmOpBench
+ *   make bench && build/native/bench/FmVoiceBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +31,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "FmOp.h"
+#include "FmVoice.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -80,7 +80,7 @@ int main(){
   float mod[BLOCK];
   for(size_t i = 0; i < BLOCK; ++i)
     mod[i] = 0.5f * sinf(0.3f * i);
-  FmOp op;
+  FmOperator op;
   op.setFrequency(440, SR);
   Cost one = best(samples, [&]{
     for(long i = 0; i < samples; i += BLOCK){
@@ -90,7 +90,7 @@ int main(){
   });
   printf("%-22s %10s %12s %8s %18s %18s\n", "case", "ns/smp", "cycles/smp", "ops",
          "Genius %/voice", "Alchemist %/voice");
-  printf("%-22s %10.3f %12.2f %8s\n", "FmOp, modulated", one.ns, one.cycles, "1");
+  printf("%-22s %10.3f %12.2f %8s\n", "FmOperator, modulated", one.ns, one.cycles, "1");
 
   const int OS = FmVoice::FEEDBACK_OVERSAMPLED, DX7 = FmVoice::FEEDBACK_DX7,
     SPEC = FmVoice::FEEDBACK_SPECTRUM_LIMIT;

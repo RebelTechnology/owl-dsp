@@ -5,11 +5,11 @@
 #include "owlmath.h"
 #include "FloatArray.h"
 #include "Oscillator.h"
-#include "BlepOsc.h"
+#include "BlepOscillator.h"
 #include "Drift.h"
 
 /**
- * Supersaw on BlepOsc, in two modes (setMode):
+ * Supersaw on BlepOscillator, in two modes (setMode):
  *
  * JP, the default: seven saws with the detune and mix laws Szabo measured
  * on the Roland JP-8000 [Szabo 2010]: one centre saw at the set frequency
@@ -62,9 +62,9 @@
  *   a RandomSource seeded by setSeed(), so a render repeats exactly.
  * - Drift (setDrift): each saw's pitch takes its own Drift walk (Drift.h,
  *   seeded from the seed and the saw; a sub follows its saw), read once a
- *   block; the voice's BlepOsc ramps its frequency over the block. With
+ *   block; the voice's BlepOscillator ramps its frequency over the block. With
  *   the amount 0 (the default) the ratios are exactly 1.
- * - Quality (setQuality): the BlepOsc kernel of every voice. FOUR_POINT
+ * - Quality (setQuality): the BlepOscillator kernel of every voice. FOUR_POINT
  *   (default) and TWO_POINT bandlimit each saw; NAIVE is the JP-8000's
  *   plain saws, with their aliasing.
  * - High-pass (setHighPass): a 2-pole Butterworth (TPT state-variable)
@@ -74,12 +74,12 @@
  *   saws that fall below the fundamental, and takes the lowest fundamental
  *   down 3 dB. Off by default.
  *
- * Frequency, detune and drift reach each voice as its BlepOsc frequency,
+ * Frequency, detune and drift reach each voice as its BlepOscillator frequency,
  * ramped over the block; the gains are ramped over the block too, so
- * block-rate changes add no step. Latency is BlepOsc's (getLatency()).
+ * block-rate changes add no step. Latency is BlepOscillator's (getLatency()).
  * Allocation only in create(): the voices, their drifts and a block buffer.
  */
-class HyperSaw : public Oscillator {
+class SupersawOscillator : public Oscillator {
 public:
   enum Mode { JP, VIRUS };
   enum PhaseMode { FREE_RUNNING, RANDOM, RESET };
@@ -98,7 +98,7 @@ public:
   };
   /** The order density brings the VIRUS saws in */
   static constexpr int VIRUS_ORDER[VIRUS_SAWS] = {4, 5, 3, 6, 2, 7, 1, 8, 0};
-  /** Every BlepOsc: the VIRUS saws, then their subs */
+  /** Every BlepOscillator: the VIRUS saws, then their subs */
   static constexpr int MAX_VOICES = 2 * VIRUS_SAWS;
   /** Szabo's detune curve, measured at these 17 knob positions */
   static constexpr int CURVE_POINTS = 17;
@@ -117,7 +117,7 @@ public:
   static constexpr float VIRUS_LEVEL = 0.3753f;
 
 private:
-  BlepOsc** osc;
+  BlepOscillator** osc;
   Drift** drift;
   float* buffer;
   size_t bufferSize;
@@ -196,7 +196,7 @@ private:
     if(g == 0){
       if(d == 0)
         return;
-      // back from silence: one sample's step to f, which BlepOsc takes
+      // back from silence: one sample's step to f, which BlepOscillator takes
       // unramped, so the fade-in does not glide from the voice's last
       // frequency
       osc[k]->setFrequency(f);
@@ -234,10 +234,10 @@ private:
   }
 
 public:
-  HyperSaw(float sr, BlepOsc** osc, Drift** drift, float* buffer, size_t bufferSize, uint32_t seed = 0)
+  SupersawOscillator(float sr, BlepOscillator** osc, Drift** drift, float* buffer, size_t bufferSize, uint32_t seed = 0)
     : osc(osc), drift(drift), buffer(buffer), bufferSize(bufferSize), rng(seed), sr(sr) {
     for(int k = 0; k < MAX_VOICES; ++k){
-      osc[k]->setWaveform(BlepOsc::SAW);
+      osc[k]->setWaveform(BlepOscillator::SAW);
       gain[k] = 0;
     }
     for(int k = 0; k < VIRUS_SAWS; ++k)
@@ -359,8 +359,8 @@ public:
     targets(t);
     return t[k];
   }
-  /** Voice k's BlepOsc, as getOutputGain numbers them */
-  BlepOsc* getVoice(int k){
+  /** Voice k's BlepOscillator, as getOutputGain numbers them */
+  BlepOscillator* getVoice(int k){
     return osc[k];
   }
   void setPhaseMode(PhaseMode mode){
@@ -369,11 +369,11 @@ public:
   PhaseMode getPhaseMode() const {
     return phaseMode;
   }
-  void setQuality(BlepOsc::Quality q){
+  void setQuality(BlepOscillator::Quality q){
     for(int k = 0; k < MAX_VOICES; ++k)
       osc[k]->setQuality(q);
   }
-  BlepOsc::Quality getQuality() const {
+  BlepOscillator::Quality getQuality() const {
     return osc[0]->getQuality();
   }
   size_t getLatency() const {
@@ -487,20 +487,20 @@ public:
       filter(out, n, cutoff(freq));
   }
 
-  static HyperSaw* create(float sr, size_t blockSize, uint32_t seed = 0){
+  static SupersawOscillator* create(float sr, size_t blockSize, uint32_t seed = 0){
     blockSize = std::max(blockSize, (size_t)1);
-    BlepOsc** osc = new BlepOsc*[MAX_VOICES];
+    BlepOscillator** osc = new BlepOscillator*[MAX_VOICES];
     Drift** drift = new Drift*[VIRUS_SAWS];
     for(int k = 0; k < MAX_VOICES; ++k)
-      osc[k] = BlepOsc::create(sr);
+      osc[k] = BlepOscillator::create(sr);
     for(int k = 0; k < VIRUS_SAWS; ++k)
       drift[k] = Drift::create(sr);
     float* buffer = new float[blockSize];
-    return new HyperSaw(sr, osc, drift, buffer, blockSize, seed);
+    return new SupersawOscillator(sr, osc, drift, buffer, blockSize, seed);
   }
-  static void destroy(HyperSaw* obj){
+  static void destroy(SupersawOscillator* obj){
     for(int k = 0; k < MAX_VOICES; ++k)
-      BlepOsc::destroy(obj->osc[k]);
+      BlepOscillator::destroy(obj->osc[k]);
     for(int k = 0; k < VIRUS_SAWS; ++k)
       Drift::destroy(obj->drift[k]);
     delete[] obj->osc;

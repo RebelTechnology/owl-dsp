@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: MipWavetable (MipWavetable.h) at block size 32, a
+ * Host micro-benchmark: MipWavetableOscillator (MipWavetableOscillator.h) at block size 32, a
  * 64-frame bank of 256-sample frames (WaveEdit's layout) and a one-frame
  * 2048-sample saw, at 110 Hz, 440 Hz and 4 kHz: on a frame, scanning (the
  * position ramped every block), and with through-zero FM; against the
@@ -14,7 +14,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/MipWavetableBench
+ *   make bench && build/native/bench/MipWavetableOscillatorBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +23,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "MipWavetable.h"
+#include "MipWavetableOscillator.h"
 #include "WavetableOscillator.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
@@ -76,15 +76,15 @@ int main(){
   static float saw[2048];
   for(size_t i = 0; i < 2048; ++i)
     saw[i] = 2.0f * i / 2048 - 1;
-  MipWavetable* wb = MipWavetable::create(FloatArray(bank, 64 * 256), 256, SR);
-  MipWavetable* ws = MipWavetable::create(FloatArray(saw, 2048), 2048, SR);
+  MipWavetableOscillator* wb = MipWavetableOscillator::create(FloatArray(bank, 64 * 256), 256, SR);
+  MipWavetableOscillator* ws = MipWavetableOscillator::create(FloatArray(saw, 2048), 2048, SR);
   const char* modes[] = {"frame", "scan", "TZFM"};
   const float freqs[] = {110, 440, 4000};
   printf("%-18s %-6s %-6s %10s %12s\n", "oscillator", "mode", "Hz", "ns/smp", "cycles/smp");
   for(float f : freqs)
     for(int b = 0; b < 2; ++b)
       for(int m = 0; m < 3; ++m){
-        MipWavetable* osc = b ? ws : wb;
+        MipWavetableOscillator* osc = b ? ws : wb;
         if(b && m == 1)
           continue; // one frame: nothing to scan
         osc->setFrequency(f);
@@ -164,7 +164,7 @@ int main(){
     printf("steps, 256-sample frame at %zu points: %zu steps, %.1f us a frame, %.0f cycles; costliest step %.0f cycles\n",
            points, steps, c.ns / 1000, c.cycles, worst);
   }
-  MipWavetable::destroy(wb);
-  MipWavetable::destroy(ws);
+  MipWavetableOscillator::destroy(wb);
+  MipWavetableOscillator::destroy(ws);
   return 0;
 }

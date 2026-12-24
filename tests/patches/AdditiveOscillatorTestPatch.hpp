@@ -1,8 +1,8 @@
 #include "TestPatch.hpp"
-#include "AdditiveBank.h"
+#include "AdditiveOscillator.h"
 
 /*
- * Unit test for AdditiveBank (AdditiveBank.h), on known answers: the first
+ * Unit test for AdditiveOscillator (AdditiveOscillator.h), on known answers: the first
  * samples after reset() against a double-precision sum of sines; each
  * partial's frequency and amplitude, measured by demodulation; no partial at
  * or above Nyquist (or the cutoff) after a pitch change, and nothing off the
@@ -13,7 +13,7 @@
  * malformed analyses refused; dropped partials fade, then cost nothing; the
  * same output whatever the block length.
  */
-class AdditiveBankTestPatch : public TestPatch {
+class AdditiveOscillatorTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   static constexpr size_t BLOCK = 32;
@@ -45,7 +45,7 @@ public:
     return p;
   }
 
-  static void render(AdditiveBank* bank, float* y, size_t n, size_t len = BLOCK){
+  static void render(AdditiveOscillator* bank, float* y, size_t n, size_t len = BLOCK){
     for(size_t i = 0; i < n; i += len)
       bank->generate(FloatArray(y + i, min(len, n - i)));
   }
@@ -100,14 +100,14 @@ public:
     return i0(20 * sqrt(max<double>(0, 1 - r * r))) / i0(20);
   }
 
-  AdditiveBankTestPatch(){
+  AdditiveOscillatorTestPatch(){
     const float ratios[] = {1, 2.756f, 5.404f, 8.933f, 13.345f, 18.638f, 24.81f, 31.87f};
     const float amps[] = {0.3f, 0.2f, 0.15f, 0.1f, 0.08f, 0.06f, 0.04f, 0.02f};
     const size_t np = sizeof(ratios) / sizeof(ratios[0]);
     const float f0 = 220;
     {
-      TEST("AdditiveBank: first samples after reset() are the sum of sines");
-      AdditiveBank* bank = AdditiveBank::create(SR, np);
+      TEST("AdditiveOscillator: first samples after reset() are the sum of sines");
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, np);
       for(size_t k = 0; k < np; ++k)
         bank->setPartial(k, ratios[k], amps[k]);
       bank->setPartialCount(np);
@@ -127,11 +127,11 @@ public:
       debugMessage("first 2048 samples: max error", (float)err);
       CHECK(bank->getActiveCount() == np);
       delete[] y;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: partial frequencies within 0.001 cents, amplitudes within 0.001 dB");
-      AdditiveBank* bank = AdditiveBank::create(SR, np);
+      TEST("AdditiveOscillator: partial frequencies within 0.001 cents, amplitudes within 0.001 dB");
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, np);
       for(size_t k = 0; k < np; ++k)
         bank->setPartial(k, ratios[k], amps[k]);
       bank->setPartialCount(np);
@@ -154,17 +154,17 @@ public:
       CHECK(worstD < 0.001);
       debugMessage("worst cents, dB", (float)worstC, (float)worstD);
       delete[] y;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: no partial at or above Nyquist after a pitch change");
+      TEST("AdditiveOscillator: no partial at or above Nyquist after a pitch change");
       const size_t nh = 64;
-      AdditiveBank* bank = AdditiveBank::create(SR, nh);
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, nh);
       bank->setHarmonics(nh);
       for(size_t k = 0; k < nh; ++k)
         bank->setAmplitude(k, 0.5f / (k + 1));
       bank->setFrequency(300); // 64 x 300 = 19.2 kHz: all sound
-      CHECK_CLOSE(bank->getCutoff(), AdditiveBank::DEFAULT_CUTOFF * SR, 0.0f);
+      CHECK_CLOSE(bank->getCutoff(), AdditiveOscillator::DEFAULT_CUTOFF * SR, 0.0f);
       bank->setCutoff(SR / 2);
       bank->reset();
       float y[BLOCK];
@@ -216,11 +216,11 @@ public:
       render(bank, x, 2 * BLOCK);
       CHECK(bank->getActiveCount() == nh);
       delete[] x;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: a pitch glide and an amplitude ramp follow the per-call model");
-      AdditiveBank* bank = AdditiveBank::create(SR, 2);
+      TEST("AdditiveOscillator: a pitch glide and an amplitude ramp follow the per-call model");
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, 2);
       bank->setPartial(0, 1, 0.5f);
       bank->setPartial(1, 3, 0.25f);
       bank->setPartialCount(2);
@@ -244,13 +244,13 @@ public:
       debugMessage("glide and ramp: max error", (float)err);
       delete[] y;
       delete[] ref;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: level within 0.001 dB and frequency within 0.001 cents over 10 minutes");
+      TEST("AdditiveOscillator: level within 0.001 dB and frequency within 0.001 cents over 10 minutes");
       const float fs[] = {50, 440, 5000, 18000};
       const size_t nd = 4;
-      AdditiveBank* bank = AdditiveBank::create(SR, nd);
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, nd);
       for(size_t k = 0; k < nd; ++k)
         bank->setPartial(k, fs[k] / fs[0], 0.25f);
       bank->setPartialCount(nd);
@@ -292,10 +292,10 @@ public:
       delete[] first;
       delete[] a;
       delete[] b;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: analysis envelopes met at their breakpoints");
+      TEST("AdditiveOscillator: analysis envelopes met at their breakpoints");
       // two partials: 0 at ratio 1 rises to 1 at 0.1 s, falls to 0.5 at
       // 0.3 s and to 0 at 0.5 s; 1 holds 0.25 at ratio 2, glides to ratio 3
       // from 0.2 to 0.4 s, and holds; every breakpoint on a call boundary
@@ -305,7 +305,7 @@ public:
         0, 2, 0.25f,   0.2f, 2, 0.25f,   0.4f, 3, 0.25f,
       };
       const size_t len = sizeof(analysis) / sizeof(analysis[0]);
-      AdditiveBank* bank = AdditiveBank::create(SR, 4);
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, 4);
       CHECK(bank->loadAnalysis(analysis, len));
       CHECK(bank->getPartialCount() == 2);
       CHECK(bank->hasAnalysis());
@@ -355,11 +355,11 @@ public:
       CHECK(!bank->hasAnalysis());
       delete[] y;
       delete[] ref;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: dropped partials fade over a call, then cost nothing");
-      AdditiveBank* bank = AdditiveBank::create(SR, np);
+      TEST("AdditiveOscillator: dropped partials fade over a call, then cost nothing");
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, np);
       for(size_t k = 0; k < np; ++k)
         bank->setPartial(k, ratios[k], amps[k]);
       bank->setPartialCount(np);
@@ -382,13 +382,13 @@ public:
       for(size_t i = 0; i < BLOCK; ++i)
         peakv = max(peakv, (double)fabsf(y[i]));
       CHECK(peakv == 0);
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
     {
-      TEST("AdditiveBank: the same output whatever the block length");
-      AdditiveBank* a = AdditiveBank::create(SR, np);
-      AdditiveBank* b = AdditiveBank::create(SR, np);
-      AdditiveBank* c = AdditiveBank::create(SR, np);
+      TEST("AdditiveOscillator: the same output whatever the block length");
+      AdditiveOscillator* a = AdditiveOscillator::create(SR, np);
+      AdditiveOscillator* b = AdditiveOscillator::create(SR, np);
+      AdditiveOscillator* c = AdditiveOscillator::create(SR, np);
       for(size_t k = 0; k < np; ++k){
         a->setPartial(k, ratios[k], amps[k]);
         b->setPartial(k, ratios[k], amps[k]);
@@ -430,15 +430,15 @@ public:
       delete[] ya;
       delete[] yb;
       delete[] yc;
-      AdditiveBank::destroy(a);
-      AdditiveBank::destroy(b);
-      AdditiveBank::destroy(c);
+      AdditiveOscillator::destroy(a);
+      AdditiveOscillator::destroy(b);
+      AdditiveOscillator::destroy(c);
     }
     {
-      TEST("AdditiveBank: envelope rate limits, a short fm block, no partials");
-      AdditiveBank* a = AdditiveBank::create(SR, 8);
+      TEST("AdditiveOscillator: envelope rate limits, a short fm block, no partials");
+      AdditiveOscillator* a = AdditiveOscillator::create(SR, 8);
       a->setEnvelopeRate(1e8f);
-      CHECK(a->getEnvelopeRate() <= AdditiveBank::MAX_ENVELOPE_RATE);
+      CHECK(a->getEnvelopeRate() <= AdditiveOscillator::MAX_ENVELOPE_RATE);
       a->setEnvelopeRate(NAN);
       CHECK_EQUAL(a->getEnvelopeRate(), 0.0f);
       float out[64], fm[16];
@@ -451,10 +451,10 @@ public:
       for(size_t i = 0; i < 64; ++i)
         finite = finite && isfinite(out[i]);
       CHECK(finite);
-      AdditiveBank::destroy(a);
-      AdditiveBank* none = AdditiveBank::create(SR, 0);
+      AdditiveOscillator::destroy(a);
+      AdditiveOscillator* none = AdditiveOscillator::create(SR, 0);
       CHECK_EQUAL(none->getPhase(), 0.0f);
-      AdditiveBank::destroy(none);
+      AdditiveOscillator::destroy(none);
     }
   }
 };

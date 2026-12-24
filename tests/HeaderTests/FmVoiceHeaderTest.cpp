@@ -1,7 +1,7 @@
-// Compiled on its own by `make header-tests`: FmOp.h must include what it uses.
-#include "FmOp.h"
+// Compiled on its own by `make header-tests`: FmVoice.h must include what it uses.
+#include "FmVoice.h"
 
-void fmOpHeaderTest(float* samples, size_t len, const uint8_t* sysex, size_t sysexLen){
+void fmVoiceHeaderTest(float* samples, size_t len, const uint8_t* sysex, size_t sysexLen){
   FmPatch patches[32];
   int n = FmSysex::parse(sysex, sysexLen, patches, 32);
   FmSineTable* table = FmSineTable::create();

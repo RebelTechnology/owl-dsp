@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: AdditiveBank (AdditiveBank.h) at block size 32 and
+ * Host micro-benchmark: AdditiveOscillator (AdditiveOscillator.h) at block size 32 and
  * 128, for 16 to 256 partials: steady (fixed pitch and amplitudes), gliding
  * (a new fundamental every block: every partial retuned), ramping (new
  * amplitudes every block) and on analysis envelopes (ratio and amplitude
@@ -10,7 +10,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/AdditiveBankBench
+ *   make bench && build/native/bench/AdditiveOscillatorBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@
 #include <x86intrin.h>
 #define HAVE_TSC 1
 #endif
-#include "AdditiveBank.h"
+#include "AdditiveOscillator.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -66,7 +66,7 @@ int main(){
     float out[128];
     for(size_t np : counts){
       // 40 Hz with np harmonics: all below Nyquist up to 256 x 40 = 10.2 kHz
-      AdditiveBank* bank = AdditiveBank::create(SR, np);
+      AdditiveOscillator* bank = AdditiveOscillator::create(SR, np);
       bank->setHarmonics(np, 0.0001f);
       for(size_t k = 0; k < np; ++k)
         bank->setAmplitude(k, 0.5f / (k + 1));
@@ -108,7 +108,7 @@ int main(){
                c.ns, c.cycles, c.ns * np);
       }
       delete[] analysis;
-      AdditiveBank::destroy(bank);
+      AdditiveOscillator::destroy(bank);
     }
   }
   return 0;

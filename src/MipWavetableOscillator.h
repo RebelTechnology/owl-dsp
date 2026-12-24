@@ -52,7 +52,7 @@
  * WaveBank's wavetable resources are 64 frames of 256 samples, 16-bit. A
  * frame takes one FFT of the source and one inverse FFT a level to build
  * (on the host, 80 us for a 256-sample frame, 320 us for 2048: see
- * tools/bench/MipWavetableBench.cpp): build banks in the patch
+ * tools/bench/MipWavetableOscillatorBench.cpp): build banks in the patch
  * constructor, or a few frames a block. Tables keep the source's level (the band limit adds the
  * Gibbs overshoot, about 9% on a saw).
  *
@@ -70,11 +70,11 @@
  * 39 at 64. setFrame(), load() and loadWav() cancel a build in progress.
  *
  * The phase is a 32-bit accumulator, so the period is exact to 2^-32 of a
- * cycle. FM is linear and through-zero, as BlepOsc's: the frequency of each
+ * cycle. FM is linear and through-zero, as BlepOscillator's: the frequency of each
  * sample is scaled by (1 + fm), held to +-fs/2. No allocation outside
  * create().
  */
-class MipWavetable : public Oscillator {
+class MipWavetableOscillator : public Oscillator {
 public:
   static constexpr size_t MAX_LEVELS = 12;
   /** A source sample beyond this, or not a number, is taken as 0 */
@@ -376,7 +376,7 @@ public:
    * @param maxSource the longest source frame, a power of two, 4 or more
    * @param maxTable the longest table, a power of two, maxSource or more
    */
-  MipWavetable(float sr, size_t maxFrames, size_t maxSource, size_t maxTable)
+  MipWavetableOscillator(float sr, size_t maxFrames, size_t maxSource, size_t maxTable)
     : mul(1.0f / sr), maxFrames(std::max(maxFrames, (size_t)1)) {
     sourceLength = std::max((size_t)4, (size_t)1 << log2i(maxSource));
     fftLength = std::max(sourceLength, (size_t)1 << log2i(maxTable));
@@ -391,8 +391,8 @@ public:
       stride += length[j] + 1;
     }
   }
-  MipWavetable(const MipWavetable&) = delete;
-  MipWavetable& operator=(const MipWavetable&) = delete;
+  MipWavetableOscillator(const MipWavetableOscillator&) = delete;
+  MipWavetableOscillator& operator=(const MipWavetableOscillator&) = delete;
 
   /** The tables and the FFT's buffers, from create() */
   void init(){
@@ -423,7 +423,7 @@ public:
     }
     frames = 1;
   }
-  ~MipWavetable(){
+  ~MipWavetableOscillator(){
     delete[] tables;
     delete[] work;
     delete[] twiddle;
@@ -698,19 +698,19 @@ public:
    * @param maxSource longest source frame (a power of two); 256 for WaveEdit banks
    * @param maxTable longest table (a power of two)
    */
-  static MipWavetable* create(float sr, size_t maxFrames = 64, size_t maxSource = 2048, size_t maxTable = 4096){
-    MipWavetable* osc = new MipWavetable(sr, maxFrames, maxSource, maxTable);
+  static MipWavetableOscillator* create(float sr, size_t maxFrames = 64, size_t maxSource = 2048, size_t maxTable = 4096){
+    MipWavetableOscillator* osc = new MipWavetableOscillator(sr, maxFrames, maxSource, maxTable);
     osc->init();
     return osc;
   }
   /** A bank of consecutive cycles of frameLength samples, built at once */
-  static MipWavetable* create(FloatArray cycles, size_t frameLength, float sr, size_t maxTable = 4096){
+  static MipWavetableOscillator* create(FloatArray cycles, size_t frameLength, float sr, size_t maxTable = 4096){
     size_t n = frameLength ? std::max(cycles.getSize() / frameLength, (size_t)1) : 1;
-    MipWavetable* osc = create(sr, n, frameLength, maxTable);
+    MipWavetableOscillator* osc = create(sr, n, frameLength, maxTable);
     osc->load(cycles, frameLength);
     return osc;
   }
-  static void destroy(MipWavetable* osc){
+  static void destroy(MipWavetableOscillator* osc){
     delete osc;
   }
 };
