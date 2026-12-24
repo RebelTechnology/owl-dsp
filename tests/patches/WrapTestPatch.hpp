@@ -46,5 +46,23 @@ public:
       checkWrap(1e6f, 2*M_PI);
       checkWrap(-1e6f, 2*M_PI);
     }
+    {
+      TEST("fabs_below");
+      volatile float zero = 0; // not folded under -ffast-math
+      const float nan = zero / zero, inf = 1 / zero;
+      CHECK(fabs_below(0, 1));
+      CHECK(fabs_below(-0.0f, 1));
+      CHECK(fabs_below(0.5f, 1));
+      CHECK(fabs_below(-0.5f, 1));
+      CHECK(fabs_below(nextafterf(1, 0), 1));
+      CHECK(!fabs_below(1, 1));
+      CHECK(!fabs_below(-1, 1));
+      CHECK(!fabs_below(2, 1));
+      CHECK(fabs_below(1e30f, 3.4e38f));
+      CHECK(!fabs_below(inf, 3.4e38f));
+      CHECK(!fabs_below(-inf, 3.4e38f));
+      CHECK(!fabs_below(nan, 3.4e38f));
+      CHECK(!fabs_below(-nan, 3.4e38f));
+    }
   }
 };

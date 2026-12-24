@@ -80,6 +80,15 @@ extern "C" {
     return wrapf_far(x, size);
   }
 
+  /** |x| < limit, for a finite limit > 0, and false for inf and NaN. It compares the bits as integers, so it holds
+   * under -ffast-math, where isfinite() folds to true and a float compare can take NaN as below anything */
+  static OWL_INLINE int fabs_below(float x, float limit){
+    uint32_t a, b;
+    __builtin_memcpy(&a, &x, sizeof(a));
+    __builtin_memcpy(&b, &limit, sizeof(b));
+    return (a & 0x7fffffffu) < b;
+  }
+
 #if defined(ARM_CORTEX) && !defined(exp10f)
   /* GNU extensions newlib declares only with _GNU_SOURCE */
   float exp10f(float x);
