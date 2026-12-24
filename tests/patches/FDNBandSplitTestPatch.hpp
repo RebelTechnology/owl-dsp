@@ -8,7 +8,7 @@
  *
  *   lossless     lossless mode with the spin and the split on keeps an
  *                impulse's energy in the lines within 0.1 dB over 10
- *                minutes (FDN<8>, 1 rad at 1 Hz and pi at 4 Hz; the KB's
+ *                minutes (FDN<8>, 1 rad at 1 Hz and pi at 4 Hz; the
  *                bound is 0.5 dB), and within 0.05 dB over 20 s at N = 4,
  *                16, on a Householder and a dense matrix, and in groups
  *   sidebands    a 2 s T60 FDN<8> spinning at 1 rad, 2 Hz, fed a sine: the

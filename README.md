@@ -41,11 +41,14 @@ leaves out one of the functions fails to link: there are no defaults.
 - `tests/host/`: the harness for `make test`: the `TestPatch` base and a `main` with the host functions.
 - `third_party/kissfft/`: KISS FFT (Mark Borgerding, BSD license), the FFT of the native and web builds.
 - `third_party/polyblep/`: PolyBLEP oscillator (Émilie Gillet, MIT license), used by `PolyBlepOscillator`.
+- `src/FmOp.h` ports msfa's DX7 laws and tables (Raph Levien, Google Inc., Apache License 2.0); see
+  `THIRD-PARTY-LICENSES`.
 
 ## Licence
 
 GPL-3.0 (`LICENSE`), as in OwlProgram. The third-party code keeps its own license: `THIRD-PARTY-LICENSES` lists it
-and reproduces each license, which is also in its folder in `third_party/`.
+and reproduces each license, which is also in its folder in `third_party/` (msfa's, ported into `src/FmOp.h`, is
+in `THIRD-PARTY-LICENSES` only).
 
 The library is also dual licensed, as in OwlProgram: `LICENSE_VCV.md` records the contributors' transfer of copyright
 for the dual licensing, which may allow a commercial license for specific uses. It names OwlProgram's `LibSource`, where
