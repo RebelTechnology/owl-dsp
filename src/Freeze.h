@@ -57,7 +57,7 @@ enum FreezeMode {
  * The two modes are the freeze and infinite gestures of ambient reverb
  * pedals (Strymon Cloudburst). Infinite mode with input still arriving
  * grows without bound in a lossless loop: put a limiter in the loop
- * (Governor) when that can happen.
+ * (FeedbackGovernor) when that can happen.
  *
  * Memory: create() and createFadeTime() allocate the object only, a few words; nothing is
  * allocated while processing. Any placement.

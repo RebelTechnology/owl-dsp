@@ -1,26 +1,26 @@
 #include "TestPatch.hpp"
-#include "Governor.h"
+#include "FeedbackGovernor.h"
 #include "DelayLine.h"
 #include "Mixer.h"
 #include "RandomLFO.h"
 
 /*
- * Unit test for Governor.h: the clipper's curve is linear to the threshold,
+ * Unit test for FeedbackGovernor.h: the clipper's curve is linear to the threshold,
  * continuous with a continuous slope, monotone and odd, and holds at the
  * ceiling; below the threshold the output is the input, bit for bit, with
  * and without ADAA and limiter; ADAA gives the mean of the excess over each
  * step, crossfaded to plain ADAA while clipping (against a double-precision
  * integral), a Nyquist square dies out, the output stays within
  * BOUND times the ceiling (the ceiling without ADAA), and ADAA lowers the aliasing of a driven 4.99 kHz sine. A
- * four-line Hadamard loop with a gain of 2 behind a Governor per line stays
+ * four-line Hadamard loop with a gain of 2 behind a FeedbackGovernor per line stays
  * bounded; with the limiter at 0.4 it settles there, under the threshold.
  */
-class GovernorTestPatch : public TestPatch {
+class FeedbackGovernorTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
 
   // the exact mean of g = x - f(x) over [b, a], by Simpson's rule in double
-  static double meanExcess(const Governor& g, double a, double b){
+  static double meanExcess(const FeedbackGovernor& g, double a, double b){
     if(a == b)
       return a - g.clip((float)a);
     const int K = 2000;
@@ -34,7 +34,7 @@ public:
   }
 
   // aliased energy over harmonic energy (dB) of f0 = 499 * SR / 4800, at amp
-  static double aliasDb(Governor& g, float amp){
+  static double aliasDb(FeedbackGovernor& g, float amp){
     const int N = 4800, CYCLES = 499;
     g.reset();
     for(int n = 0; n < N; ++n)
@@ -61,7 +61,7 @@ public:
     return 10 * log10(std::max<double>(total - harmonic, 1e-30) / harmonic);
   }
 
-  // four lines, Hadamard feedback with gain k behind one Governor per line;
+  // four lines, Hadamard feedback with gain k behind one FeedbackGovernor per line;
   // 0.2 s of noise, then silence; returns the peak over the last second, and
   // the peak over all
   static void loop(float k, float limiterLevel, float seconds, float& lastPeak, float& peak,
@@ -69,10 +69,10 @@ public:
     const int N = 4;
     const int delays[N] = {1031, 1327, 1523, 1871};
     DelayLine<NO_INTERPOLATION>* lines[N];
-    Governor* gov[N];
+    FeedbackGovernor* gov[N];
     for(int i = 0; i < N; ++i){
       lines[i] = DelayLine<NO_INTERPOLATION>::create(2048);
-      gov[i] = Governor::create(SR);
+      gov[i] = FeedbackGovernor::create(SR);
       if(limiterLevel > 0)
         gov[i]->setLimiter(limiterLevel);
     }
@@ -97,14 +97,14 @@ public:
     }
     for(int i = 0; i < N; ++i){
       DelayLine<NO_INTERPOLATION>::destroy(lines[i]);
-      Governor::destroy(gov[i]);
+      FeedbackGovernor::destroy(gov[i]);
     }
   }
 
-  GovernorTestPatch(){
+  FeedbackGovernorTestPatch(){
     {
       TEST("curve");
-      Governor g(SR, 0.5f, 1.0f);
+      FeedbackGovernor g(SR, 0.5f, 1.0f);
       float err = 0, slopeJump = 0, prev = 0;
       bool monotone = true, odd = true;
       for(int i = 0; i <= 4000; ++i){
@@ -128,19 +128,19 @@ public:
       CHECK(fabsf((g.clip(1.5f) - g.clip(1.5f - h)) / h) < 2e-3f);
       CHECK_CLOSE(g.clip(1.0f), 1.0f - 0.25f / 2.0f, 1e-6f);
       // C = T: a hard clipper
-      Governor hard(SR, 0.7f, 0.7f);
+      FeedbackGovernor hard(SR, 0.7f, 0.7f);
       CHECK_EQUAL(hard.clip(0.7f), 0.7f);
       CHECK_EQUAL(hard.clip(0.71f), 0.7f);
       CHECK_EQUAL(hard.clip(-3.0f), -0.7f);
-      Governor low(SR, 0.7f, 0.2f);
+      FeedbackGovernor low(SR, 0.7f, 0.2f);
       CHECK_EQUAL(low.getCeiling(), 0.7f);
     }
     {
       TEST("transparent below the threshold");
-      Governor* g = Governor::create(SR, 0.5f, 1.0f);
-      Governor plain(SR, 0.5f, 1.0f);
+      FeedbackGovernor* g = FeedbackGovernor::create(SR, 0.5f, 1.0f);
+      FeedbackGovernor plain(SR, 0.5f, 1.0f);
       plain.setAntialiasing(false);
-      Governor limited(SR, 0.5f, 1.0f);
+      FeedbackGovernor limited(SR, 0.5f, 1.0f);
       limited.setLimiter(0.5f);
       RandomSource rng(3);
       bool same = true;
@@ -162,7 +162,7 @@ public:
       // after clipping, transparent again once the crossfade is back
       for(int n = 0; n < 100; ++n)
         g->process(n & 1 ? 1.2f : -0.9f);
-      for(int n = 0; n < (int)(Governor::FADE_OUT * SR) + 2; ++n)
+      for(int n = 0; n < (int)(FeedbackGovernor::FADE_OUT * SR) + 2; ++n)
         g->process(0.3f * rng.nextBipolar());
       bool again = true;
       for(int n = 0; n < 1000; ++n){
@@ -170,14 +170,14 @@ public:
         again = again && g->process(x) == x;
       }
       CHECK(again);
-      Governor::destroy(g);
+      FeedbackGovernor::destroy(g);
     }
     {
       TEST("ADAA against an exact integral");
       // y = x - mean excess - (1 - b) (x - x1) / 2, b ramping down by
       // fadeIn while either sample is above T and up by fadeOut otherwise
-      Governor g(SR, 0.5f, 1.0f);
-      const double fadeIn = 1.0 / (Governor::FADE_IN * SR), fadeOut = 1.0 / (Governor::FADE_OUT * SR);
+      FeedbackGovernor g(SR, 0.5f, 1.0f);
+      const double fadeIn = 1.0 / (FeedbackGovernor::FADE_IN * SR), fadeOut = 1.0 / (FeedbackGovernor::FADE_OUT * SR);
       RandomSource rng(11);
       double err = 0, b = 1;
       float x1 = 0;
@@ -198,7 +198,7 @@ public:
     }
     {
       TEST("bounded by the ceiling");
-      Governor a(SR, 0.3f, 0.8f), b(SR, 0.3f, 0.8f), c(SR, 0.8f, 0.8f);
+      FeedbackGovernor a(SR, 0.3f, 0.8f), b(SR, 0.3f, 0.8f), c(SR, 0.8f, 0.8f);
       b.setAntialiasing(false);
       RandomSource rng(5);
       float peak = 0;
@@ -206,25 +206,25 @@ public:
         float x = (n & 1 ? 100.0f : 2.0f) * rng.nextBipolar();
         peak = max(peak, max(fabsf(a.process(x)), max(fabsf(b.process(x)), fabsf(c.process(x)))));
       }
-      CHECK(peak <= Governor::BOUND * 0.8f);
+      CHECK(peak <= FeedbackGovernor::BOUND * 0.8f);
       float plainPeak = 0;
       for(int n = 0; n < 48000; ++n)
         plainPeak = max(plainPeak, fabsf(b.process(100.0f * rng.nextBipolar())));
       CHECK(plainPeak <= 0.8f);
       // a Nyquist square: the excess average leaves it as it is, so the
       // crossfade to plain ADAA, whose mean is 0, removes it over FADE_IN
-      Governor d(SR, 0.5f, 1.0f);
+      FeedbackGovernor d(SR, 0.5f, 1.0f);
       float q = 0, last = 0;
       for(int n = 0; n < 100; ++n){
         last = fabsf(d.process(n & 1 ? 10.0f : -10.0f));
         q = max(q, last);
       }
-      CHECK(q <= Governor::BOUND);
+      CHECK(q <= FeedbackGovernor::BOUND);
       CHECK_EQUAL(last, 0.0f);
     }
     {
       TEST("ADAA lowers aliasing");
-      Governor a(SR, 0.5f, 1.0f), b(SR, 0.5f, 1.0f);
+      FeedbackGovernor a(SR, 0.5f, 1.0f), b(SR, 0.5f, 1.0f);
       b.setAntialiasing(false);
       double on = aliasDb(a, 2.0f), off = aliasDb(b, 2.0f);
       debugMessage("alias dB adaa/plain", (float)on, (float)off);
@@ -238,7 +238,7 @@ public:
       bool finite;
       loop(2.0f, 0, 4, last, peak, finite);
       CHECK(finite);
-      CHECK(peak <= Governor::BOUND);
+      CHECK(peak <= FeedbackGovernor::BOUND);
       // it runs away to the clipper and holds there
       CHECK(last > 0.5f);
     }
@@ -248,7 +248,7 @@ public:
       bool finite;
       loop(2.0f, 0.4f, 6, last, peak, finite);
       CHECK(finite);
-      CHECK(peak <= Governor::BOUND);
+      CHECK(peak <= FeedbackGovernor::BOUND);
       debugMessage("limited loop last-second peak", last);
       CHECK(last > 0.3f);
       // level / envelope * x rounds to within an ulp of the level
@@ -256,7 +256,7 @@ public:
     }
     {
       TEST("reset");
-      Governor g(SR);
+      FeedbackGovernor g(SR);
       g.setLimiter(0.2f);
       for(int n = 0; n < 1000; ++n)
         g.process(0.9f);

@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: DiodeLadder (DiodeLadder.h) at block size 32: a
+ * Host micro-benchmark: DiodeLadderFilter (DiodeLadderFilter.h) at block size 32: a
  * fixed cutoff, a cutoff changed every block (one coefficient update per
  * block) and a per-sample cutoff (an update every SUBBLOCK samples), on a
  * saw at resonance 0.9, drive 2, at 1x and in the high-quality (2x) mode,
@@ -10,7 +10,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/DiodeLadderBench
+ *   make bench && build/native/bench/DiodeLadderFilterBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +18,7 @@
 #if defined(__x86_64__)
 #include <x86intrin.h>
 #endif
-#include "DiodeLadder.h"
+#include "DiodeLadderFilter.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -67,11 +67,11 @@ static Cost perSample(F block){
 }
 
 int main(){
-  DiodeLadder* d = DiodeLadder::create(SR);
+  DiodeLadderFilter* d = DiodeLadderFilter::create(SR);
   d->setResonance(0.9f);
   d->setDrive(2);
   d->setCutoff(1000);
-  DiodeLadder* q = DiodeLadder::create(SR);
+  DiodeLadderFilter* q = DiodeLadderFilter::create(SR);
   q->setHighQuality(true);
   q->setResonance(0.9f);
   q->setDrive(2);
@@ -105,17 +105,17 @@ int main(){
 
   struct { const char* name; Cost c; } rows[] = {
     {"one-pole lowpass, inline", perSample(onePole)},
-    {"DiodeLadder, fixed cutoff", perSample(fixed)},
-    {"DiodeLadder, cutoff per block", perSample(perBlock)},
-    {"DiodeLadder, cutoff per sample", perSample(modulated)},
-    {"DiodeLadder 2x, fixed cutoff", perSample(fixedHQ)},
-    {"DiodeLadder 2x, cutoff per sample", perSample(modulatedHQ)},
+    {"DiodeLadderFilter, fixed cutoff", perSample(fixed)},
+    {"DiodeLadderFilter, cutoff per block", perSample(perBlock)},
+    {"DiodeLadderFilter, cutoff per sample", perSample(modulated)},
+    {"DiodeLadderFilter 2x, fixed cutoff", perSample(fixedHQ)},
+    {"DiodeLadderFilter 2x, cutoff per sample", perSample(modulatedHQ)},
   };
-  printf("%-34s %10s %12s\n", "diode ladder (block 32)", "ns/sample", "TSC/sample");
+  printf("%-46s %10s %12s\n", "diode ladder (block 32)", "ns/sample", "TSC/sample");
   for(auto& r : rows)
-    printf("%-34s %10.3f %12.2f\n", r.name, r.c.ns, r.c.cycles);
+    printf("%-46s %10.3f %12.2f\n", r.name, r.c.ns, r.c.cycles);
 
-  DiodeLadder::destroy(d);
-  DiodeLadder::destroy(q);
+  DiodeLadderFilter::destroy(d);
+  DiodeLadderFilter::destroy(q);
   return 0;
 }

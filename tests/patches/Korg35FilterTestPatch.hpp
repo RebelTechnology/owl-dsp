@@ -1,10 +1,10 @@
 #include <memory>
 #include "TestPatch.hpp"
-#include "Korg35.h"
+#include "Korg35Filter.h"
 #include "RandomLFO.h"
 
 /*
- * Unit test for Korg35.h. The approximants: saturate within 0.024 of tanh,
+ * Unit test for Korg35Filter.h. The approximants: saturate within 0.024 of tanh,
  * odd, rising and clamped; tanApprox within 3e-5 relative up to 0.45 fs.
  * Small signals in both modes: the steady-state gain of a sine against
  * the bilinear-mapped 1 / (s^2 + (2 - k) s + 1) and s^2 / (...), and the
@@ -17,7 +17,7 @@
  * held, matches the set cutoff; blocks match samples; reset clears; loud
  * noise at the most resonance and cutoff stays finite and bounded.
  */
-class Korg35TestPatch : public TestPatch {
+class Korg35FilterTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
 
@@ -29,7 +29,7 @@ public:
   }
 
   // steady-state gain of a sine at f (amplitude amp), over whole cycles
-  static double sineGain(Korg35& z, double f, float amp){
+  static double sineGain(Korg35Filter& z, double f, float amp){
     z.reset();
     const int settle = (int)SR;
     int cycles = (int)ceil(f * 0.5);
@@ -63,7 +63,7 @@ public:
   }
 
   // oscillation (frequency, peak) of a kicked filter after 2 s
-  static void selfOscillate(Korg35& z, float fc, float r, double& freq, float& peak){
+  static void selfOscillate(Korg35Filter& z, float fc, float r, double& freq, float& peak){
     z.setCutoff(fc);
     z.setResonance(r);
     z.reset();
@@ -123,43 +123,43 @@ public:
     }
   };
 
-  Korg35TestPatch(){
+  Korg35FilterTestPatch(){
     {
       TEST("saturate");
       float err = 0, prev = -2;
       bool odd = true, rising = true;
       for(int i = -4000; i <= 4000; ++i){
         float x = i * 1e-3f;
-        float y = Korg35::saturate(x);
+        float y = Korg35Filter::saturate(x);
         err = max(err, fabsf(y - tanhf(x)));
-        odd = odd && y == -Korg35::saturate(-x);
+        odd = odd && y == -Korg35Filter::saturate(-x);
         rising = rising && y >= prev - 1e-6f;
         prev = y;
       }
       CHECK(err < 0.024f);
       CHECK(odd);
       CHECK(rising);
-      CHECK_EQUAL(Korg35::saturate(3.0f), 1.0f);
-      CHECK_EQUAL(Korg35::saturate(100.0f), 1.0f);
+      CHECK_EQUAL(Korg35Filter::saturate(3.0f), 1.0f);
+      CHECK_EQUAL(Korg35Filter::saturate(100.0f), 1.0f);
     }
     {
       TEST("tanApprox");
       double err = 0;
       for(int i = 1; i <= 1000; ++i){
         double x = M_PI * 0.45 * i / 1000;
-        err = std::max(err, fabs(Korg35::tanApprox((float)x) / tan(x) - 1));
+        err = std::max(err, fabs(Korg35Filter::tanApprox((float)x) / tan(x) - 1));
       }
       CHECK(err < 3e-5);
     }
     {
       TEST("small-signal response");
-      Korg35 z(SR);
+      Korg35Filter z(SR);
       const float fcs[] = {200, 2000, 8000};
       const float rs[] = {0, 0.5f, 0.9f};
       const float fs[] = {50, 0.5f, 1, 1.5f, 3};
       double worst = 0;
       for(int m = 0; m < 2; ++m){
-        z.setMode((Korg35::Mode)m);
+        z.setMode((Korg35Filter::Mode)m);
         for(float fc : fcs)
           for(float r : rs){
             z.setCutoff(fc);
@@ -181,7 +181,7 @@ public:
     }
     {
       TEST("low-pass DC gain");
-      Korg35 z(SR);
+      Korg35Filter z(SR);
       for(float r : {0.0f, 0.5f, 0.9f}){
         z.setResonance(r);
         z.reset();
@@ -194,8 +194,8 @@ public:
     {
       TEST("linear at r = 0, any level");
       for(int m = 0; m < 2; ++m){
-        Korg35 z(SR);
-        z.setMode((Korg35::Mode)m);
+        Korg35Filter z(SR);
+        z.setMode((Korg35Filter::Mode)m);
         z.setCutoff(1000);
         z.setDrive(4);
         double got = sineGain(z, 700, 2.0f), want = analyticGain(700, 1000, 0, m == 1);
@@ -206,8 +206,8 @@ public:
       TEST("loop solve against the converged reference");
       for(int m = 0; m < 2; ++m){
         for(float fc : {300.0f, 3000.0f, 15000.0f}){
-          Korg35 z(SR);
-          z.setMode((Korg35::Mode)m);
+          Korg35Filter z(SR);
+          z.setMode((Korg35Filter::Mode)m);
           z.setCutoff(fc);
           z.setResonance(1.2f);
           z.setDrive(2);
@@ -226,8 +226,8 @@ public:
         }
         // a cutoff per sample, swept 200 Hz..15 kHz and back each 32 samples,
         // so the Newton start is the previous block's linear solution
-        Korg35 z(SR);
-        z.setMode((Korg35::Mode)m);
+        Korg35Filter z(SR);
+        z.setMode((Korg35Filter::Mode)m);
         z.setResonance(1.2f);
         z.setDrive(2);
         z.reset();
@@ -256,8 +256,8 @@ public:
     {
       TEST("no self-oscillation below r = 1");
       for(int m = 0; m < 2; ++m){
-        Korg35 z(SR);
-        z.setMode((Korg35::Mode)m);
+        Korg35Filter z(SR);
+        z.setMode((Korg35Filter::Mode)m);
         double f;
         float peak;
         selfOscillate(z, 1000, 0.95f, f, peak);
@@ -267,8 +267,8 @@ public:
     {
       TEST("self-oscillation");
       for(int m = 0; m < 2; ++m){
-        Korg35 z(SR);
-        z.setMode((Korg35::Mode)m);
+        Korg35Filter z(SR);
+        z.setMode((Korg35Filter::Mode)m);
         z.setDrive(2);
         double worst = 0;
         float most = 0;
@@ -294,9 +294,9 @@ public:
     {
       TEST("cutoff per sample, held, matches the set cutoff");
       for(int m = 0; m < 2; ++m){
-        Korg35 a(SR), b(SR);
-        for(Korg35* z : {&a, &b}){
-          z->setMode((Korg35::Mode)m);
+        Korg35Filter a(SR), b(SR);
+        for(Korg35Filter* z : {&a, &b}){
+          z->setMode((Korg35Filter::Mode)m);
           z->setCutoff(3000);
           z->setResonance(0.8f);
           z->setDrive(2);
@@ -321,9 +321,9 @@ public:
     {
       TEST("blocks match samples");
       for(int m = 0; m < 2; ++m){
-        Korg35 a(SR), b(SR);
-        for(Korg35* z : {&a, &b}){
-          z->setMode((Korg35::Mode)m);
+        Korg35Filter a(SR), b(SR);
+        for(Korg35Filter* z : {&a, &b}){
+          z->setMode((Korg35Filter::Mode)m);
           z->setCutoff(1500);
           z->setResonance(1.1f);
           z->setDrive(3);
@@ -345,9 +345,9 @@ public:
     {
       TEST("reset");
       for(int m = 0; m < 2; ++m){
-        Korg35 a(SR), b(SR);
-        a.setMode((Korg35::Mode)m);
-        b.setMode((Korg35::Mode)m);
+        Korg35Filter a(SR), b(SR);
+        a.setMode((Korg35Filter::Mode)m);
+        b.setMode((Korg35Filter::Mode)m);
         for(int i = 0; i < 1000; ++i)
           a.process(0.7f);
         a.reset();
@@ -362,9 +362,9 @@ public:
     {
       TEST("process(float) takes a new cutoff and resonance at once");
       for(int m = 0; m < 2; ++m){
-        Korg35 a(SR), b(SR);
-        a.setMode((Korg35::Mode)m);
-        b.setMode((Korg35::Mode)m);
+        Korg35Filter a(SR), b(SR);
+        a.setMode((Korg35Filter::Mode)m);
+        b.setMode((Korg35Filter::Mode)m);
         a.setCutoff(1000);
         a.reset();
         a.setCutoff(200);
@@ -383,8 +383,8 @@ public:
     {
       TEST("loud noise at the limits");
       for(int m = 0; m < 2; ++m){
-        Korg35 z(SR);
-        z.setMode((Korg35::Mode)m);
+        Korg35Filter z(SR);
+        z.setMode((Korg35Filter::Mode)m);
         z.setCutoff(SR);
         z.setResonance(10);
         z.setDrive(4);

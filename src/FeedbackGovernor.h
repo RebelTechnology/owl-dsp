@@ -27,7 +27,7 @@
  * nothing. But in the linear region it is (x[n] + x[n-1]) / 2, a half-sample
  * delay and a lowpass (-2 dB at 10 kHz) on every pass round the loop.
  *
- * So the Governor crossfades. With G' = g, the excess g(x) = x - f(x) that
+ * So the FeedbackGovernor crossfades. With G' = g, the excess g(x) = x - f(x) that
  * is zero below the threshold, and b the crossfade:
  *
  *   y[n] = x[n] - (G(x[n]) - G(x[n-1])) / (x[n] - x[n-1])
@@ -37,7 +37,7 @@
  * which leaves a signal below the threshold bit-exact, with no delay. b
  * ramps linearly to 0 over FADE_IN seconds whenever either sample is above
  * the threshold, and back to 1 over FADE_OUT seconds once both are below:
- * while the Governor clips, it is plain ADAA, bounded and passive; while it
+ * while the FeedbackGovernor clips, it is plain ADAA, bounded and passive; while it
  * does not, it is the identity. (ADAA of the excess alone never limits a
  * Nyquist square, and a loop with gain 2 then runs away into one.) The
  * ramps change b slowly, so the term they scale adds no aliasing to speak
@@ -65,13 +65,13 @@
  *
  * Cost per sample: below the threshold, in blocks, three compares; in the
  * knee about 12 mul and a division; the limiter adds 3 mul and a division.
- * On the host (tools/bench/GovernorBench.cpp), 1.5 ns a sample below the
+ * On the host (tools/bench/FeedbackGovernorBench.cpp), 1.5 ns a sample below the
  * threshold and 8 ns driven into saturation, against 15 ns for tanhf.
  * State: the previous input, the crossfade and the envelope. Single
- * channel: give each line of an FDN its own Governor. Nothing is allocated
+ * channel: give each line of an FDN its own FeedbackGovernor. Nothing is allocated
  * outside create(); any memory placement.
  */
-class Governor : public SignalProcessor {
+class FeedbackGovernor : public SignalProcessor {
 public:
   static constexpr float DEFAULT_THRESHOLD = 0.5f;
   static constexpr float DEFAULT_CEILING = 1.0f;
@@ -82,7 +82,7 @@ public:
   static constexpr float FADE_IN = 0.0005f;
   static constexpr float FADE_OUT = 0.02f;
 
-  Governor(float sr = 48000, float threshold = DEFAULT_THRESHOLD, float ceiling = DEFAULT_CEILING)
+  FeedbackGovernor(float sr = 48000, float threshold = DEFAULT_THRESHOLD, float ceiling = DEFAULT_CEILING)
     : sr(sr) {
     setClipper(threshold, ceiling);
     setLimiter(0);
@@ -195,11 +195,11 @@ public:
     return sr;
   }
 
-  static Governor* create(float sr, float threshold = DEFAULT_THRESHOLD,
+  static FeedbackGovernor* create(float sr, float threshold = DEFAULT_THRESHOLD,
                           float ceiling = DEFAULT_CEILING){
-    return new Governor(sr, threshold, ceiling);
+    return new FeedbackGovernor(sr, threshold, ceiling);
   }
-  static void destroy(Governor* obj){
+  static void destroy(FeedbackGovernor* obj){
     delete obj;
   }
 

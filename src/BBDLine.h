@@ -98,7 +98,7 @@
  *   from silence leaves the compressed signal an offset that the couplings
  *   take out, and the detectors read the coupled signals, as the
  *   circuit's do.
- * Nonlinearity and clock feedthrough are not modelled (Governor, TapeStage).
+ * Nonlinearity and clock feedthrough are not modelled (FeedbackGovernor, TapeStage).
  *
  * Use: setDelay() or setClock() once per block (smoothed by the caller for
  * tape-like ballistics, or stepped), then process(). A step of the clock is

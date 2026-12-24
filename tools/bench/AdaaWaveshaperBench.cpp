@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: Adaa (Adaa.h) at block size 32, each curve with
+ * Host micro-benchmark: AdaaWaveshaper (AdaaWaveshaper.h) at block size 32, each curve with
  * ADAA on and off, against inline tanhf and hard clip, for a 1 kHz sine at
  * 0.5 (mostly in the linear region) and at 3 (driven into saturation). The
  * LUT is 129 points of tanh over +-4. Prints ns per sample and, on x86-64,
@@ -9,7 +9,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/AdaaBench
+ *   make bench && build/native/bench/AdaaWaveshaperBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +17,7 @@
 #if defined(__x86_64__)
 #include <x86intrin.h>
 #endif
-#include "Adaa.h"
+#include "AdaaWaveshaper.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -69,8 +69,8 @@ static float tanhCurve(float x){
 }
 
 int main(){
-  Adaa* shapers[3] = {Adaa::create(Adaa::TANH), Adaa::create(Adaa::HARD_CLIP),
-                      Adaa::create(tanhCurve, 129, 4.0f)};
+  AdaaWaveshaper* shapers[3] = {AdaaWaveshaper::create(AdaaWaveshaper::TANH), AdaaWaveshaper::create(AdaaWaveshaper::HARD_CLIP),
+                      AdaaWaveshaper::create(tanhCurve, 129, 4.0f)};
   const char* names[3] = {"TANH", "HARD_CLIP", "LUT"};
   auto hard = [](float* in, float* out){
     for(size_t i = 0; i < BLOCK; ++i)
@@ -80,25 +80,25 @@ int main(){
     for(size_t i = 0; i < BLOCK; ++i)
       out[i] = tanhf(in[i]);
   };
-  printf("%-32s %6s %10s %12s\n", "shaper (block 32)", "amp", "ns/sample", "TSC/sample");
+  printf("%-46s %6s %10s %12s\n", "shaper (block 32)", "amp", "ns/sample", "TSC/sample");
   const float amps[2] = {0.5f, 3.0f};
   for(float amp : amps){
     Cost c = perSample(amp, hard);
-    printf("%-32s %6.1f %10.3f %12.2f\n", "hard clip, inline", amp, c.ns, c.cycles);
+    printf("%-46s %6.1f %10.3f %12.2f\n", "hard clip, inline", amp, c.ns, c.cycles);
     c = perSample(amp, tanh);
-    printf("%-32s %6.1f %10.3f %12.2f\n", "tanhf, inline", amp, c.ns, c.cycles);
+    printf("%-46s %6.1f %10.3f %12.2f\n", "tanhf, inline", amp, c.ns, c.cycles);
     for(int s = 0; s < 3; ++s){
       for(int on = 1; on >= 0; --on){
-        Adaa* g = shapers[s];
+        AdaaWaveshaper* g = shapers[s];
         g->setAntialiasing(on);
         c = perSample(amp, [g](float* in, float* out){ g->process(in, out, BLOCK); });
         char name[40];
-        snprintf(name, sizeof(name), "Adaa %s, %s", names[s], on ? "ADAA" : "plain");
-        printf("%-32s %6.1f %10.3f %12.2f\n", name, amp, c.ns, c.cycles);
+        snprintf(name, sizeof(name), "AdaaWaveshaper %s, %s", names[s], on ? "ADAA" : "plain");
+        printf("%-46s %6.1f %10.3f %12.2f\n", name, amp, c.ns, c.cycles);
       }
     }
   }
-  for(Adaa* g : shapers)
-    Adaa::destroy(g);
+  for(AdaaWaveshaper* g : shapers)
+    AdaaWaveshaper::destroy(g);
   return 0;
 }

@@ -1,10 +1,10 @@
 #include <memory>
 #include "TestPatch.hpp"
-#include "ZdfLadder.h"
+#include "TransistorLadderFilter.h"
 #include "RandomLFO.h"
 
 /*
- * Unit test for ZdfLadder.h. The approximants: saturate within 0.0014 of
+ * Unit test for TransistorLadderFilter.h. The approximants: saturate within 0.0014 of
  * tanh, its Taylor series tanh's to x^9, odd, rising and clamped;
  * tanApprox within 3e-5 relative up to 0.45 fs. Small signals in both modes: the steady-state gain of a sine
  * against the bilinear-mapped 1 / ((1 + s)^4 + k), the DC gain 1 / (1 + k)
@@ -20,7 +20,7 @@
  * falls by more than 20 dB (10 with HQ's stages held: at this 10 kHz
  * cutoff its stages pass the sine's harmonics nearly whole).
  */
-class ZdfLadderTestPatch : public TestPatch {
+class TransistorLadderFilterTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
 
@@ -38,7 +38,7 @@ public:
   }
 
   // steady-state gain of a sine at f (amplitude amp), over whole cycles
-  static double sineGain(ZdfLadder& z, double f, float amp){
+  static double sineGain(TransistorLadderFilter& z, double f, float amp){
     z.reset();
     const int settle = (int)SR * 2;
     int cycles = (int)ceil(f * 0.5);
@@ -72,7 +72,7 @@ public:
   }
 
   // oscillation (frequency, peak) of a kicked ladder after 2 s
-  static void selfOscillate(ZdfLadder& z, float fc, float r, double& freq, float& peak){
+  static void selfOscillate(TransistorLadderFilter& z, float fc, float r, double& freq, float& peak){
     z.setCutoff(fc);
     z.setResonance(r);
     z.reset();
@@ -98,8 +98,8 @@ public:
   static bool isHq(int m){
     return m == 1 || m == 3 || m == 4;
   }
-  static void setUp(ZdfLadder& z, int m){
-    z.setMode(isHq(m) ? ZdfLadder::HQ : ZdfLadder::STANDARD);
+  static void setUp(TransistorLadderFilter& z, int m){
+    z.setMode(isHq(m) ? TransistorLadderFilter::HQ : TransistorLadderFilter::STANDARD);
     z.setOversampling(m >= 2);
     z.setStageHold(m == 4);
   }
@@ -107,7 +107,7 @@ public:
   // what a sine at f leaves outside its harmonics, in dB of the whole: f
   // completes 151 cycles in 1024 samples (7078 Hz), so the harmonics folded
   // at fs / 2 fall between them
-  static double aliasRatio(ZdfLadder& z){
+  static double aliasRatio(TransistorLadderFilter& z){
     const double f = SR * 151 / 1024;
     const int n = 8192;
     std::unique_ptr<float[]> yOwner(new float[n]());
@@ -133,16 +133,16 @@ public:
     return 10 * log10(max<double>(total - harmonics, 1e-30) / total);
   }
 
-  ZdfLadderTestPatch(){
+  TransistorLadderFilterTestPatch(){
     {
       TEST("saturate");
       float err = 0, prev = -2;
       bool odd = true, rising = true;
       for(int i = -4000; i <= 4000; ++i){
         float x = i * 1e-3f;
-        float y = ZdfLadder::saturate(x);
+        float y = TransistorLadderFilter::saturate(x);
         err = max(err, fabsf(y - tanhf(x)));
-        odd = odd && y == -ZdfLadder::saturate(-x);
+        odd = odd && y == -TransistorLadderFilter::saturate(-x);
         // rising, to float rounding at the flat top
         rising = rising && y >= prev - 1e-6f;
         prev = y;
@@ -151,9 +151,9 @@ public:
       CHECK(err < 0.0014f);
       CHECK(odd);
       CHECK(rising);
-      CHECK_EQUAL(ZdfLadder::saturate(ZdfLadder::SAT_LIMIT), 1.0f);
-      CHECK_EQUAL(ZdfLadder::saturate(100.0f), 1.0f);
-      CHECK(fabsf(ZdfLadder::saturate(ZdfLadder::SAT_LIMIT * 0.99999f) - 1.0f) < 1e-6f);
+      CHECK_EQUAL(TransistorLadderFilter::saturate(TransistorLadderFilter::SAT_LIMIT), 1.0f);
+      CHECK_EQUAL(TransistorLadderFilter::saturate(100.0f), 1.0f);
+      CHECK(fabsf(TransistorLadderFilter::saturate(TransistorLadderFilter::SAT_LIMIT * 0.99999f) - 1.0f) < 1e-6f);
     }
     {
       TEST("saturate's Taylor terms");
@@ -177,8 +177,8 @@ public:
       };
       double worst = 0;
       for(int i = 1; i <= 1000; ++i){
-        float x = i * ZdfLadder::SAT_LIMIT / 1000;
-        worst = std::max(worst, fabs(ZdfLadder::saturate(x) - pade(x)));
+        float x = i * TransistorLadderFilter::SAT_LIMIT / 1000;
+        worst = std::max(worst, fabs(TransistorLadderFilter::saturate(x) - pade(x)));
       }
       CHECK(worst < 1e-6);
     }
@@ -187,13 +187,13 @@ public:
       double err = 0;
       for(int i = 1; i <= 1000; ++i){
         double x = M_PI * 0.45 * i / 1000;
-        err = std::max(err, fabs(ZdfLadder::tanApprox((float)x) / tan(x) - 1));
+        err = std::max(err, fabs(TransistorLadderFilter::tanApprox((float)x) / tan(x) - 1));
       }
       CHECK(err < 3e-5);
     }
     {
       TEST("small-signal response");
-      ZdfLadder z(SR);
+      TransistorLadderFilter z(SR);
       const float fcs[] = {200, 2000, 8000};
       const float rs[] = {0, 0.5f, 0.9f};
       const float fs[] = {50, 0.5f, 1, 1.5f, 3};
@@ -220,7 +220,7 @@ public:
     {
       TEST("DC gain and compensation");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder z(SR);
+        TransistorLadderFilter z(SR);
         setUp(z, m);
         z.setCutoff(1000);
         for(float r : {0.0f, 0.5f, 0.9f}){
@@ -240,7 +240,7 @@ public:
     {
       TEST("no self-oscillation below r = 1");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder z(SR);
+        TransistorLadderFilter z(SR);
         setUp(z, m);
         double f;
         float peak;
@@ -250,7 +250,7 @@ public:
     }
     {
       TEST("STANDARD self-oscillation");
-      ZdfLadder z(SR);
+      TransistorLadderFilter z(SR);
       z.setDrive(2);
       double worst = 0;
       float most = 0;
@@ -270,8 +270,8 @@ public:
     }
     {
       TEST("HQ self-oscillation and tracking");
-      ZdfLadder z(SR);
-      z.setMode(ZdfLadder::HQ);
+      TransistorLadderFilter z(SR);
+      z.setMode(TransistorLadderFilter::HQ);
       double f, bare;
       float peak;
       selfOscillate(z, 1000, 1.1f, f, peak);
@@ -293,8 +293,8 @@ public:
     {
       TEST("cutoff per sample, held, matches the set cutoff");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder a(SR), b(SR);
-        for(ZdfLadder* z : {&a, &b}){
+        TransistorLadderFilter a(SR), b(SR);
+        for(TransistorLadderFilter* z : {&a, &b}){
           setUp(*z, m);
           z->setCutoff(3000);
           z->setResonance(0.8f);
@@ -320,8 +320,8 @@ public:
     {
       TEST("blocks match samples");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder a(SR), b(SR);
-        for(ZdfLadder* z : {&a, &b}){
+        TransistorLadderFilter a(SR), b(SR);
+        for(TransistorLadderFilter* z : {&a, &b}){
           setUp(*z, m);
           z->setCutoff(1500);
           z->setResonance(1.1f);
@@ -345,7 +345,7 @@ public:
     {
       TEST("reset");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder a(SR), b(SR);
+        TransistorLadderFilter a(SR), b(SR);
         setUp(a, m);
         setUp(b, m);
         for(int i = 0; i < 1000; ++i)
@@ -362,7 +362,7 @@ public:
     {
       TEST("loud noise at the limits");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder z(SR);
+        TransistorLadderFilter z(SR);
         setUp(z, m);
         z.setCutoff(SR);
         z.setResonance(10);
@@ -390,14 +390,14 @@ public:
         if(!isHq(m))
           continue;
         for(float d : {30.0f, 100.0f, 1e6f}){
-          ZdfLadder z(SR);
+          TransistorLadderFilter z(SR);
           setUp(z, m);
           z.setCutoff(SR);
           z.setResonance(1.5f);
           z.setCompensation(1);
           z.setDrive(d);
           z.reset();
-          CHECK(z.getDrive() <= ZdfLadder::MAX_DRIVE);
+          CHECK(z.getDrive() <= TransistorLadderFilter::MAX_DRIVE);
           RandomSource rng(7);
           float in[64], out[64];
           bool finite = true;
@@ -421,7 +421,7 @@ public:
     {
       TEST("process(float) takes a new cutoff and resonance at once");
       for(int m = 0; m < MODES; ++m){
-        ZdfLadder a(SR), b(SR);
+        TransistorLadderFilter a(SR), b(SR);
         setUp(a, m);
         setUp(b, m);
         a.setCutoff(1000);
@@ -442,8 +442,8 @@ public:
     {
       TEST("oversampling lowers the alias");
       for(int m = 0; m < 2; ++m){
-        ZdfLadder z(SR);
-        z.setMode((ZdfLadder::Mode)m);
+        TransistorLadderFilter z(SR);
+        z.setMode((TransistorLadderFilter::Mode)m);
         z.setCutoff(10000);
         z.setResonance(0.9f);
         z.setDrive(4);

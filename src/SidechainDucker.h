@@ -54,7 +54,7 @@
  *
  * Cost per sample: an fabsf, a select, about 9 multiply-adds, 3 multiplies
  * and 3 compares; no transcendental functions while processing. On the
- * host (tools/bench/DuckerBench.cpp) about 5.5 ns a sample, mono or stereo,
+ * host (tools/bench/SidechainDuckerBench.cpp) about 5.5 ns a sample, mono or stereo,
  * set by the detector's serial dependency from one sample to the next,
  * against 0.6 ns for a bare gain multiply. State: the two detector stages
  * and the three ramps; the detector is flushed to 0 below FLUSH so a silent
@@ -63,7 +63,7 @@
  * channels (the larger of the two) and ducks both wet channels by the same
  * gain.
  */
-class Ducker {
+class SidechainDucker {
 public:
   static constexpr float DEFAULT_THRESHOLD = 0.1f;
   static constexpr float DEFAULT_KNEE = 12.0f;
@@ -76,7 +76,7 @@ public:
   static constexpr float MIN_KNEE = 0.01f;
   static constexpr float FLUSH = 1e-20f;
 
-  Ducker(float sr = 48000) : sr(sr) {
+  SidechainDucker(float sr = 48000) : sr(sr) {
     ramp = coefficient(PARAM_TIME);
     smooth = coefficient(SMOOTH);
     setThreshold(DEFAULT_THRESHOLD, DEFAULT_KNEE);
@@ -202,10 +202,10 @@ public:
     return sr;
   }
 
-  static Ducker* create(float sr){
-    return new Ducker(sr);
+  static SidechainDucker* create(float sr){
+    return new SidechainDucker(sr);
   }
-  static void destroy(Ducker* obj){
+  static void destroy(SidechainDucker* obj){
     delete obj;
   }
 

@@ -123,7 +123,7 @@
  * Alchemist (at 2.1 times the Genius's cycles) for one voice. Memory: the
  * object alone (about 45 floats), allocated by create().
  */
-class DiodeLadder {
+class DiodeLadderFilter {
 public:
   static constexpr size_t SUBBLOCK = 8;
   static constexpr float K_CRITICAL = 17.0f;
@@ -309,7 +309,7 @@ public:
     }
   }
 
-  DiodeLadder(float sr) : sr(sr), rate(sr) {
+  DiodeLadderFilter(float sr) : sr(sr), rate(sr) {
     prepare();
   }
 
@@ -421,11 +421,11 @@ public:
             std::min(std::min(input.getSize(), output.getSize()), hz.getSize()));
   }
 
-  static DiodeLadder* create(float sr){
-    return new DiodeLadder(sr);
+  static DiodeLadderFilter* create(float sr){
+    return new DiodeLadderFilter(sr);
   }
 
-  static void destroy(DiodeLadder* obj){
+  static void destroy(DiodeLadderFilter* obj){
     delete obj;
   }
 };

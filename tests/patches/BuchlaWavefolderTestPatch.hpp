@@ -1,10 +1,10 @@
 #include <memory>
 #include "TestPatch.hpp"
-#include "Folder259.h"
+#include "BuchlaWavefolder.h"
 #include <algorithm>
 
 /*
- * Unit test for Folder259.h: the static fold curve against the circuit's
+ * Unit test for BuchlaWavefolder.h: the static fold curve against the circuit's
  * map from Table 1's resistors (folds, peaks, slopes) and near the paper's
  * printed cell equations; odd symmetry, exact, and no even harmonics; DC
  * giving the static curve, through the tone pole at unity; the ADAA mean
@@ -18,7 +18,7 @@
  * oversampled path: its latency on a ramp, its passband and its aliasing
  * against the rate's.
  */
-class Folder259TestPatch : public TestPatch {
+class BuchlaWavefolderTestPatch : public TestPatch {
 public:
   // the printed equations, as printed: each cell slope Vin - offset sgn(Vin)
   // over its threshold, 0 under it
@@ -92,7 +92,7 @@ public:
     knots[n++] = mid;
     knots[n++] = hi;
     for(int k = 0; k < 5; ++k)
-      for(double t : {(double)Folder259::T[k], -(double)Folder259::T[k]})
+      for(double t : {(double)BuchlaWavefolder::T[k], -(double)BuchlaWavefolder::T[k]})
         if(t > lo && t < hi)
           knots[n++] = t;
     std::sort(knots, knots + n);
@@ -130,7 +130,7 @@ public:
 
   // aliased energy over harmonic energy (dB) of a sine of CYCLES periods in
   // 4800 samples at unit amplitude
-  static double aliasDb(Folder259& g, const int CYCLES = 499){
+  static double aliasDb(BuchlaWavefolder& g, const int CYCLES = 499){
     const int N = 4800;
     std::unique_ptr<float[]> yOwner(new float[N]());
     float* y = yOwner.get();
@@ -151,13 +151,13 @@ public:
     return 10 * log10(std::max<double>(total - h, 1e-30) / h);
   }
 
-  Folder259TestPatch(){
-    Folder259* fp = Folder259::create(48000.0f);
-    Folder259& f = *fp;
+  BuchlaWavefolderTestPatch(){
+    BuchlaWavefolder* fp = BuchlaWavefolder::create(48000.0f);
+    BuchlaWavefolder& f = *fp;
     // the defaults, then order 1 at the rate as the tests' base state
     CHECK_EQUAL(f.getOrder(), 2);
     CHECK_EQUAL(f.getOversample(), 2);
-    CHECK_EQUAL(f.getLatency(), 2 * Folder259::HB_TAPS - 1.0f);
+    CHECK_EQUAL(f.getLatency(), 2 * BuchlaWavefolder::HB_TAPS - 1.0f);
     f.setOrder(1);
     f.setOversample(1);
     CHECK_EQUAL(f.getLatency(), 0.5f);
@@ -165,8 +165,8 @@ public:
       TEST("static fold against the circuit");
       float worstPrinted = 0, worstModel = 0;
       for(float v = -12; v <= 12; v += 0.0007f){
-        worstPrinted = std::max(worstPrinted, fabsf(Folder259::fold(v) - (float)printed(v)));
-        worstModel = std::max(worstModel, fabsf(Folder259::fold(v) - (float)model(v)));
+        worstPrinted = std::max(worstPrinted, fabsf(BuchlaWavefolder::fold(v) - (float)printed(v)));
+        worstModel = std::max(worstModel, fabsf(BuchlaWavefolder::fold(v) - (float)model(v)));
       }
       debugMessage("fold error printed/circuit", worstPrinted, worstModel);
       // the printed coefficients are the circuit's rounded to four or five
@@ -175,26 +175,26 @@ public:
       // float rounding of terms up to about 80
       CHECK(worstModel < 2e-5f);
       for(int k = 0; k < 5; ++k){
-        CHECK_CLOSE(Folder259::T[k], (float)threshold(k), 1e-7f);
-        CHECK_CLOSE(Folder259::W[k], (float)cellGain(k), 1e-6f);
+        CHECK_CLOSE(BuchlaWavefolder::T[k], (float)threshold(k), 1e-7f);
+        CHECK_CLOSE(BuchlaWavefolder::W[k], (float)cellGain(k), 1e-6f);
       }
-      CHECK_CLOSE(Folder259::TONE_HZ, 1326.2912f, 1e-3f);
+      CHECK_CLOSE(BuchlaWavefolder::TONE_HZ, 1326.2912f, 1e-3f);
       // folds and peaks
       const float folds[5] = {0.6f, 1.8f, 2.994f, 4.08f, 5.46f};
       const float peaks[5] = {3.0f, -3.0f, 3.131351f, -2.657986f, 3.400822f};
       for(int k = 0; k < 5; ++k)
-        CHECK_CLOSE(Folder259::fold(folds[k]), peaks[k], 2e-5f);
-      CHECK_CLOSE(Folder259::SLOPE, -1.6713903f, 1e-5f);
-      CHECK_CLOSE(Folder259::fold(1e-3f) / 1e-3f, 5.0f, 1e-3f);
-      CHECK_CLOSE((Folder259::fold(11.0f) - Folder259::fold(10.0f)), Folder259::SLOPE, 1e-4f);
-      CHECK_EQUAL(Folder259::fold(0.0f), 0.0f);
+        CHECK_CLOSE(BuchlaWavefolder::fold(folds[k]), peaks[k], 2e-5f);
+      CHECK_CLOSE(BuchlaWavefolder::SLOPE, -1.6713903f, 1e-5f);
+      CHECK_CLOSE(BuchlaWavefolder::fold(1e-3f) / 1e-3f, 5.0f, 1e-3f);
+      CHECK_CLOSE((BuchlaWavefolder::fold(11.0f) - BuchlaWavefolder::fold(10.0f)), BuchlaWavefolder::SLOPE, 1e-4f);
+      CHECK_EQUAL(BuchlaWavefolder::fold(0.0f), 0.0f);
       // the slopes between folds alternate: -5, 5.13, -5.33, 4.39
-      CHECK_CLOSE((Folder259::fold(1.5f) - Folder259::fold(1.0f)) / 0.5f, -5.0f, 1e-3f);
-      CHECK_CLOSE((Folder259::fold(2.5f) - Folder259::fold(2.0f)) / 0.5f, 5.135f, 1e-2f);
+      CHECK_CLOSE((BuchlaWavefolder::fold(1.5f) - BuchlaWavefolder::fold(1.0f)) / 0.5f, -5.0f, 1e-3f);
+      CHECK_CLOSE((BuchlaWavefolder::fold(2.5f) - BuchlaWavefolder::fold(2.0f)) / 0.5f, 5.135f, 1e-2f);
       // shape is the fold at the drive, over 5
       f.setDrive(3.0f);
       CHECK_EQUAL(f.getDrive(), 3.0f);
-      CHECK_CLOSE(f.shape(0.2f), 0.2f * Folder259::fold(0.6f), 1e-6f);
+      CHECK_CLOSE(f.shape(0.2f), 0.2f * BuchlaWavefolder::fold(0.6f), 1e-6f);
       f.setDrive(1.0f);
     }
     {
@@ -203,8 +203,8 @@ public:
       Lcg r;
       for(int i = 0; i < 100000; ++i){
         float a = 24 * r.next() - 12, b = a + (r.next() - 0.5f) * (i & 1 ? 0.01f : 8.0f);
-        odd = odd && Folder259::fold(-a) == -Folder259::fold(a);
-        oddMean = oddMean && Folder259::foldMean(-a, -b) == -Folder259::foldMean(a, b);
+        odd = odd && BuchlaWavefolder::fold(-a) == -BuchlaWavefolder::fold(a);
+        oddMean = oddMean && BuchlaWavefolder::foldMean(-a, -b) == -BuchlaWavefolder::foldMean(a, b);
       }
       CHECK(odd);
       CHECK(oddMean);
@@ -271,7 +271,7 @@ public:
         float a = 24 * r.next() - 12;
         float d = powf(10.0f, -6 + 7 * r.next()) * (r.next() < 0.5f ? -1 : 1);
         float b = a - d;
-        worst = std::max(worst, fabsf(Folder259::foldMean(a, b) - (float)exactMean(a, b)));
+        worst = std::max(worst, fabsf(BuchlaWavefolder::foldMean(a, b) - (float)exactMean(a, b)));
       }
       debugMessage("mean error", worst);
       CHECK(worst < 5e-5f);
@@ -279,14 +279,14 @@ public:
       // exact, where a midpoint would be off by the change of slope / 8
       bool same = true;
       for(float v = -12; v <= 12; v += 0.013f)
-        same = same && Folder259::foldMean(v, v) == Folder259::fold(v);
+        same = same && BuchlaWavefolder::foldMean(v, v) == BuchlaWavefolder::fold(v);
       CHECK(same);
       const float steps[] = {1e-6f, 1e-4f, 1e-2f};
       for(int k = 0; k < 5; ++k){
         for(float d : steps){
           for(float s : {1.0f, -1.0f}){
-            float a = s * Folder259::T[k] + 0.3f * d, b = s * Folder259::T[k] - 0.7f * d;
-            CHECK_CLOSE(Folder259::foldMean(a, b), (float)exactMean(a, b), 3e-5f);
+            float a = s * BuchlaWavefolder::T[k] + 0.3f * d, b = s * BuchlaWavefolder::T[k] - 0.7f * d;
+            CHECK_CLOSE(BuchlaWavefolder::foldMean(a, b), (float)exactMean(a, b), 3e-5f);
           }
         }
       }
@@ -308,11 +308,11 @@ public:
           c = b;
         else if(kind == 2)
           c = a;
-        float e = fabsf(Folder259::foldMean2(a, b, c) - (float)exactMean2(a, b, c));
+        float e = fabsf(BuchlaWavefolder::foldMean2(a, b, c) - (float)exactMean2(a, b, c));
         worst = std::max(worst, e);
         if(fabsf(s1) < 1e-3f && fabsf(s2) < 1e-3f)
           worstShort = std::max(worstShort, e);
-        odd = odd && Folder259::foldMean2(-a, -b, -c) == -Folder259::foldMean2(a, b, c);
+        odd = odd && BuchlaWavefolder::foldMean2(-a, -b, -c) == -BuchlaWavefolder::foldMean2(a, b, c);
       }
       debugMessage("second-order mean error, all and short", worst, worstShort);
       CHECK(worst < 5e-5f);
@@ -322,17 +322,17 @@ public:
       // the mean of the three
       float same = 0;
       for(float v = -12; v <= 12; v += 0.013f)
-        same = std::max(same, fabsf(Folder259::foldMean2(v, v, v) - Folder259::fold(v)));
+        same = std::max(same, fabsf(BuchlaWavefolder::foldMean2(v, v, v) - BuchlaWavefolder::fold(v)));
       CHECK(same < 2e-5f);
-      CHECK_CLOSE(Folder259::foldMean2(0.1f, -0.3f, 0.5f), 5.0f * 0.1f, 1e-6f);
+      CHECK_CLOSE(BuchlaWavefolder::foldMean2(0.1f, -0.3f, 0.5f), 5.0f * 0.1f, 1e-6f);
       // points straddling each threshold, closely spaced
       const float steps[] = {1e-6f, 1e-4f, 1e-2f};
       for(int k = 0; k < 5; ++k){
         for(float d : steps){
           for(float s : {1.0f, -1.0f}){
-            float a = s * Folder259::T[k] + 0.3f * d, b = s * Folder259::T[k] - 0.7f * d;
-            float c = s * Folder259::T[k] + 0.9f * d;
-            CHECK_CLOSE(Folder259::foldMean2(a, b, c), (float)exactMean2(a, b, c), 3e-5f);
+            float a = s * BuchlaWavefolder::T[k] + 0.3f * d, b = s * BuchlaWavefolder::T[k] - 0.7f * d;
+            float c = s * BuchlaWavefolder::T[k] + 0.9f * d;
+            CHECK_CLOSE(BuchlaWavefolder::foldMean2(a, b, c), (float)exactMean2(a, b, c), 3e-5f);
           }
         }
       }
@@ -414,7 +414,7 @@ public:
           if(on == 0 && !tone){
             bool plain = true;
             for(int i = 0; i < 257; ++i)
-              plain = plain && out[i] == 0.2f * Folder259::fold(drive[i] * in[i]);
+              plain = plain && out[i] == 0.2f * BuchlaWavefolder::fold(drive[i] * in[i]);
             CHECK(plain);
           }
         }
@@ -487,7 +487,7 @@ public:
           CHECK(on2 < on - 4);
       }
       // at twice the rate, as a synth voice runs it: 2.8 kHz, 8.6 V
-      Folder259* g = Folder259::create(96000.0f);
+      BuchlaWavefolder* g = BuchlaWavefolder::create(96000.0f);
       g->setOversample(1);
       g->setOrder(1);
       g->setTone(false);
@@ -497,7 +497,7 @@ public:
       double on2 = aliasDb(*g, 140);
       debugMessage("alias dB at 96 kHz, 2.8 kHz, 8.6 V: adaa, adaa2", (float)on, (float)on2);
       CHECK(on2 < on - 4);
-      Folder259::destroy(g);
+      BuchlaWavefolder::destroy(g);
       f.setAntialiasing(true);
       f.setTone(true);
     }
@@ -527,7 +527,7 @@ public:
         debugMessage("oversampled ramp error, latency", worst, L);
         CHECK(worst < 2e-6f);
       }
-      CHECK_EQUAL(f.getLatency(), 2 * Folder259::HB_TAPS - 1.0f);
+      CHECK_EQUAL(f.getLatency(), 2 * BuchlaWavefolder::HB_TAPS - 1.0f);
       // the passband: 10 and 20 kHz through the plain fold, small signal
       f.setAntialiasing(false);
       f.setDrive(0.05f);
@@ -559,6 +559,6 @@ public:
       f.setTone(true);
       f.setDrive(1.0f);
     }
-    Folder259::destroy(fp);
+    BuchlaWavefolder::destroy(fp);
   }
 };

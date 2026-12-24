@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: Folder259 (Folder259.h) at block size 32, ADAA of
+ * Host micro-benchmark: BuchlaWavefolder (BuchlaWavefolder.h) at block size 32, ADAA of
  * order 1 and 2 and off, with and without the tone pole, at the rate and at
  * twice it (setOversample(2), the default), against the naive fold inline,
  * for a 1 kHz sine at drives of 0.5 V (under the first fold), 3 V and 10 V
@@ -11,7 +11,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/Folder259Bench
+ *   make bench && build/native/bench/BuchlaWavefolderBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@
 #if defined(__x86_64__)
 #include <x86intrin.h>
 #endif
-#include "Folder259.h"
+#include "BuchlaWavefolder.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -67,16 +67,16 @@ static Cost perSample(F block){
 }
 
 int main(){
-  Folder259* f = Folder259::create(48000.0f);
+  BuchlaWavefolder* f = BuchlaWavefolder::create(48000.0f);
   static float drives[BLOCK];
-  printf("%-34s %6s %10s %12s\n", "folder (block 32)", "drive", "ns/sample", "TSC/sample");
+  printf("%-46s %6s %10s %12s\n", "folder (block 32)", "drive", "ns/sample", "TSC/sample");
   const float levels[3] = {0.5f, 3.0f, 10.0f};
   for(float d : levels){
     Cost c = perSample([d](float* in, float* out){
       for(size_t i = 0; i < BLOCK; ++i)
-        out[i] = 0.2f * Folder259::fold(d * in[i]);
+        out[i] = 0.2f * BuchlaWavefolder::fold(d * in[i]);
     });
-    printf("%-34s %6.1f %10.3f %12.2f\n", "naive fold, inline", d, c.ns, c.cycles);
+    printf("%-46s %6.1f %10.3f %12.2f\n", "naive fold, inline", d, c.ns, c.cycles);
     f->setDrive(d);
     for(int os = 1; os <= 2; ++os){
       f->setOversample(os);
@@ -88,9 +88,9 @@ int main(){
           f->setTone(tone);
           c = perSample([f](float* in, float* out){ f->process(in, out, BLOCK); });
           char name[48];
-          snprintf(name, sizeof(name), "Folder259%s %s, tone %s", os == 2 ? " 2x" : "",
+          snprintf(name, sizeof(name), "BuchlaWavefolder%s %s, tone %s", os == 2 ? " 2x" : "",
                    order == 2 ? "ADAA2" : order ? "ADAA" : "plain", tone ? "on" : "off");
-          printf("%-34s %6.1f %10.3f %12.2f\n", name, d, c.ns, c.cycles);
+          printf("%-46s %6.1f %10.3f %12.2f\n", name, d, c.ns, c.cycles);
         }
       }
       for(size_t i = 0; i < BLOCK; ++i)
@@ -101,12 +101,12 @@ int main(){
         f->setOrder(order);
         c = perSample([f](float* in, float* out){ f->process(in, out, drives, BLOCK); });
         char name[48];
-        snprintf(name, sizeof(name), "Folder259%s %s, tone on, drive[]", os == 2 ? " 2x" : "",
+        snprintf(name, sizeof(name), "BuchlaWavefolder%s %s, tone on, drive[]", os == 2 ? " 2x" : "",
                  order == 2 ? "ADAA2" : "ADAA");
-        printf("%-34s %6.1f %10.3f %12.2f\n", name, d, c.ns, c.cycles);
+        printf("%-46s %6.1f %10.3f %12.2f\n", name, d, c.ns, c.cycles);
       }
     }
   }
-  Folder259::destroy(f);
+  BuchlaWavefolder::destroy(f);
   return 0;
 }

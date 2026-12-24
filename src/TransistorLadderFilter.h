@@ -117,9 +117,9 @@
  * factors bottom out at 1 / (SAT_LIMIT SAT_SCALE_MAX) past
  * |drive v| = 365, which keeps the products the one division takes in
  * range. Host cost:
- * tools/bench/ZdfLadderBench.cpp.
+ * tools/bench/TransistorLadderFilterBench.cpp.
  */
-class ZdfLadder : public SignalProcessor {
+class TransistorLadderFilter : public SignalProcessor {
 public:
   enum Mode {
     STANDARD,
@@ -156,7 +156,7 @@ public:
   // the tuning is set: the cutoff's ramp can move it a little until the next)
   static constexpr float MAX_STAGE_G = 6.3137515f;
 
-  ZdfLadder(float sr = 48000): sr(sr), rate(sr) {
+  TransistorLadderFilter(float sr = 48000): sr(sr), rate(sr) {
     setCutoff(1000);
     setResonance(0);
     reset();
@@ -364,10 +364,10 @@ public:
     return p / q;
   }
 
-  static ZdfLadder* create(float sr){
-    return new ZdfLadder(sr);
+  static TransistorLadderFilter* create(float sr){
+    return new TransistorLadderFilter(sr);
   }
-  static void destroy(ZdfLadder* obj){
+  static void destroy(TransistorLadderFilter* obj){
     delete obj;
   }
 

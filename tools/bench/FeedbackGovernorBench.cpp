@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: Governor (Governor.h) at block size 32, against an
+ * Host micro-benchmark: FeedbackGovernor (FeedbackGovernor.h) at block size 32, against an
  * inline hard clip and tanhf, for a 1 kHz sine below the threshold (0.4)
  * and driven through the knee into saturation (2.0), with ADAA on and off
  * and with the limiter. Prints ns per sample and, on x86-64, TSC cycles per
@@ -9,7 +9,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/GovernorBench
+ *   make bench && build/native/bench/FeedbackGovernorBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +17,7 @@
 #if defined(__x86_64__)
 #include <x86intrin.h>
 #endif
-#include "Governor.h"
+#include "FeedbackGovernor.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -66,10 +66,10 @@ static Cost perSample(float amp, F block){
 }
 
 int main(){
-  Governor* adaa = Governor::create(SR);
-  Governor* plain = Governor::create(SR);
+  FeedbackGovernor* adaa = FeedbackGovernor::create(SR);
+  FeedbackGovernor* plain = FeedbackGovernor::create(SR);
   plain->setAntialiasing(false);
-  Governor* limited = Governor::create(SR);
+  FeedbackGovernor* limited = FeedbackGovernor::create(SR);
   limited->setLimiter(0.4f);
   auto hard = [](float* in, float* out){
     for(size_t i = 0; i < BLOCK; ++i)
@@ -79,25 +79,25 @@ int main(){
     for(size_t i = 0; i < BLOCK; ++i)
       out[i] = tanhf(in[i]);
   };
-  auto gov = [](Governor* g){
+  auto gov = [](FeedbackGovernor* g){
     return [g](float* in, float* out){ g->process(in, out, BLOCK); };
   };
 
   struct { const char* name; float amp; Cost c; } rows[] = {
     {"hard clip, inline", 2.0f, perSample(2.0f, hard)},
     {"tanhf, inline", 2.0f, perSample(2.0f, tanh)},
-    {"Governor ADAA, below", 0.4f, perSample(0.4f, gov(adaa))},
-    {"Governor ADAA, driven", 2.0f, perSample(2.0f, gov(adaa))},
-    {"Governor plain, below", 0.4f, perSample(0.4f, gov(plain))},
-    {"Governor plain, driven", 2.0f, perSample(2.0f, gov(plain))},
-    {"Governor ADAA+limiter, driven", 2.0f, perSample(2.0f, gov(limited))},
+    {"FeedbackGovernor ADAA, below", 0.4f, perSample(0.4f, gov(adaa))},
+    {"FeedbackGovernor ADAA, driven", 2.0f, perSample(2.0f, gov(adaa))},
+    {"FeedbackGovernor plain, below", 0.4f, perSample(0.4f, gov(plain))},
+    {"FeedbackGovernor plain, driven", 2.0f, perSample(2.0f, gov(plain))},
+    {"FeedbackGovernor ADAA+limiter, driven", 2.0f, perSample(2.0f, gov(limited))},
   };
-  printf("%-32s %6s %10s %12s\n", "clipper (block 32)", "amp", "ns/sample", "TSC/sample");
+  printf("%-46s %6s %10s %12s\n", "clipper (block 32)", "amp", "ns/sample", "TSC/sample");
   for(auto& r : rows)
-    printf("%-32s %6.1f %10.3f %12.2f\n", r.name, r.amp, r.c.ns, r.c.cycles);
+    printf("%-46s %6.1f %10.3f %12.2f\n", r.name, r.amp, r.c.ns, r.c.cycles);
 
-  Governor::destroy(adaa);
-  Governor::destroy(plain);
-  Governor::destroy(limited);
+  FeedbackGovernor::destroy(adaa);
+  FeedbackGovernor::destroy(plain);
+  FeedbackGovernor::destroy(limited);
   return 0;
 }

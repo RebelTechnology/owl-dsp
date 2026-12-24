@@ -1,5 +1,5 @@
 /*
- * Host micro-benchmark: Ducker (Ducker.h) at block size 32, mono and
+ * Host micro-benchmark: SidechainDucker (SidechainDucker.h) at block size 32, mono and
  * stereo linked, with a sidechain below the threshold (idle), inside the
  * knee and above it, against an inline gain multiply. Prints ns per sample
  * and, on x86-64, TSC cycles per sample (the TSC counts at its nominal
@@ -8,7 +8,7 @@
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/DuckerBench
+ *   make bench && build/native/bench/SidechainDuckerBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +16,7 @@
 #if defined(__x86_64__)
 #include <x86intrin.h>
 #endif
-#include "Ducker.h"
+#include "SidechainDucker.h"
 
 extern "C" void assert_failed(const char* msg, const char* location, int line){
   printf("assert failed: %s %s %d\n", msg, location, line);
@@ -69,8 +69,8 @@ static Cost perSample(float amp, F block){
 }
 
 int main(){
-  Ducker* mono = Ducker::create(SR);
-  Ducker* stereo = Ducker::create(SR);
+  SidechainDucker* mono = SidechainDucker::create(SR);
+  SidechainDucker* stereo = SidechainDucker::create(SR);
   auto gain = [](float* sc, float* wet, float*){
     for(size_t i = 0; i < BLOCK; ++i)
       wet[i] *= 0.999f + 0.001f * sc[i];
@@ -87,16 +87,16 @@ int main(){
   // threshold 0.1, knee to 0.4: 0.05 is idle, 0.2 inside the knee, 0.8 above
   struct { const char* name; float amp; Cost c; } rows[] = {
     {"gain multiply, inline", 0.8f, perSample(0.8f, gain)},
-    {"Ducker mono, idle", 0.05f, perSample(0.05f, duckMono)},
-    {"Ducker mono, knee", 0.2f, perSample(0.2f, duckMono)},
-    {"Ducker mono, ducked", 0.8f, perSample(0.8f, duckMono)},
-    {"Ducker stereo, ducked", 0.8f, perSample(0.8f, duckStereo)},
+    {"SidechainDucker mono, idle", 0.05f, perSample(0.05f, duckMono)},
+    {"SidechainDucker mono, knee", 0.2f, perSample(0.2f, duckMono)},
+    {"SidechainDucker mono, ducked", 0.8f, perSample(0.8f, duckMono)},
+    {"SidechainDucker stereo, ducked", 0.8f, perSample(0.8f, duckStereo)},
   };
-  printf("%-32s %6s %10s %12s\n", "ducker (block 32)", "amp", "ns/sample", "TSC/sample");
+  printf("%-46s %6s %10s %12s\n", "ducker (block 32)", "amp", "ns/sample", "TSC/sample");
   for(auto& r : rows)
-    printf("%-32s %6.2f %10.3f %12.2f\n", r.name, r.amp, r.c.ns, r.c.cycles);
+    printf("%-46s %6.2f %10.3f %12.2f\n", r.name, r.amp, r.c.ns, r.c.cycles);
 
-  Ducker::destroy(mono);
-  Ducker::destroy(stereo);
+  SidechainDucker::destroy(mono);
+  SidechainDucker::destroy(stereo);
   return 0;
 }

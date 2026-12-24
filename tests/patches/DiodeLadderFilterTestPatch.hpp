@@ -1,9 +1,9 @@
 #include "TestPatch.hpp"
-#include "DiodeLadder.h"
+#include "DiodeLadderFilter.h"
 #include <complex>
 
 /*
- * Unit test for DiodeLadder (DiodeLadder.h).
+ * Unit test for DiodeLadderFilter (DiodeLadderFilter.h).
  *
  * At small signal the response, by Goertzel on the impulse response, is the
  * analog prototype's through the bilinear transform within 0.02 dB, its
@@ -24,7 +24,7 @@
  * 4 aliases at least 10 dB less than at 1x, and the bounds, the block
  * length independence and reset() hold as at 1x.
  */
-class DiodeLadderTestPatch : public TestPatch {
+class DiodeLadderFilterTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   typedef std::complex<double> cd;
@@ -32,7 +32,7 @@ public:
   // among them; the parentheses keep those macros out
   static cd expj(double w){ return cd((std::cos)(w), (std::sin)(w)); }
 
-  // the prototype's poles, as DiodeLadder.h gives them, from S^4 + 8 S^3 +
+  // the prototype's poles, as DiodeLadderFilter.h gives them, from S^4 + 8 S^3 +
   // 20 S^2 + 16 S + 2
   static double phaseSum(double x){
     static const double p[4] = {0.152240934977427, 1.234633135269821,
@@ -71,7 +71,7 @@ public:
     return abs(acc);
   }
 
-  static void kick(DiodeLadder& d, float* y, size_t n, float amp){
+  static void kick(DiodeLadderFilter& d, float* y, size_t n, float amp){
     d.reset();
     float* x = new float[n]();
     x[0] = amp;
@@ -106,7 +106,7 @@ public:
     return 1200 * log2f(f / ref);
   }
 
-  DiodeLadderTestPatch(){
+  DiodeLadderFilterTestPatch(){
     const size_t N = 48000;
     float* y = new float[N];
     {
@@ -115,7 +115,7 @@ public:
         {100, 0, 150}, {500, 0.9f, 150}, {1000, 0.5f, 150}, {4000, 0.9f, 150},
         {12000, 0.9f, 150}, {200, 0.9f, 0}, {2000, 0.5f, 0}, {8000, 0.9f, 0}};
       const float freqs[] = {40, 150, 400, 1000, 1900, 3000, 4100, 7000, 11000, 15000};
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       float worst = 0;
       for(auto& p : points){
         d.setCutoff(p[0]);
@@ -135,7 +135,7 @@ public:
     }
     {
       TEST("passband");
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       float* dc = new float[N];
       for(size_t i = 0; i < N; ++i)
         dc[i] = 1e-3f;
@@ -155,7 +155,7 @@ public:
       const float points[][3] = {
         {50, 1.2f, 0}, {200, 1.2f, 0}, {1000, 1.2f, 0}, {5000, 1.2f, 0},
         {1000, 1.5f, 150}, {2000, 1.25f, 150}, {6500, 1.5f, 150}};
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       float* buf = new float[3 * N];
       for(auto& p : points){
         d.setCutoff(p[0]);
@@ -172,7 +172,7 @@ public:
     }
     {
       TEST("onset");
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       d.setCutoff(2000);
       float* buf = new float[2 * N];
       d.setResonance(1.1f);
@@ -201,7 +201,7 @@ public:
       // r = 1 the onset at every cutoff, with the highpass in: 0.97 rings
       // down, 1.03 oscillates (at a low level, so near the onset); at 1x
       // and 2x
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       d.setResonanceCompensation(true);
       CHECK(d.isResonanceCompensated());
       float* buf = new float[4 * N];
@@ -230,7 +230,7 @@ public:
         {100, 0, 150}, {1000, 0.5f, 150}, {4000, 0.9f, 150}, {12000, 0.9f, 150},
         {2000, 0.5f, 0}, {8000, 0.9f, 0}};
       const float freqs[] = {40, 150, 400, 1000, 1900, 3000, 4100, 7000, 11000, 15000};
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       d.setHighQuality(true);
       CHECK(d.isHighQuality());
       float worst = 0;
@@ -253,7 +253,7 @@ public:
     {
       TEST("high quality self-oscillation and aliasing");
       const float points[][3] = {{50, 1.2f, 0}, {1000, 1.2f, 0}, {1000, 1.5f, 150}, {6500, 1.5f, 150}};
-      DiodeLadder d(SR);
+      DiodeLadderFilter d(SR);
       d.setHighQuality(true);
       float* buf = new float[3 * N];
       for(auto& p : points){
@@ -273,7 +273,7 @@ public:
       const float f0 = 75 * SR / n;
       float alias[2];
       for(int hq = 0; hq < 2; ++hq){
-        DiodeLadder a(SR);
+        DiodeLadderFilter a(SR);
         a.setHighQuality(hq);
         a.setCutoff(5000);
         a.setResonance(0.95f);
@@ -297,8 +297,8 @@ public:
     }
     {
       TEST("bounded");
-      DiodeLadder d(SR);
-      d.setResonance(DiodeLadder::MAX_RESONANCE);
+      DiodeLadderFilter d(SR);
+      d.setResonance(DiodeLadderFilter::MAX_RESONANCE);
       d.setDrive(10);
       float* x = new float[N];
       float* hz = new float[N];
@@ -337,7 +337,7 @@ public:
         hz[i] = 300 + 2000 * (float)i / n;
       }
       for(int hq = 0; hq < 2; ++hq){
-        DiodeLadder* d = DiodeLadder::create(SR);
+        DiodeLadderFilter* d = DiodeLadderFilter::create(SR);
         d->setHighQuality(hq);
         d->setResonance(0.9f);
         d->setDrive(3);
@@ -363,8 +363,8 @@ public:
             same = same && out[i] == ref[i];
           CHECK(same);
         }
-        CHECK_EQUAL(d->getCutoff(), hz[n - DiodeLadder::SUBBLOCK]);
-        DiodeLadder::destroy(d);
+        CHECK_EQUAL(d->getCutoff(), hz[n - DiodeLadderFilter::SUBBLOCK]);
+        DiodeLadderFilter::destroy(d);
       }
       delete[] x;
       delete[] hz;

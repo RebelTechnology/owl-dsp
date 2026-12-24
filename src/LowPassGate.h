@@ -22,7 +22,7 @@
  * of 1450 ohm.
  *
  * The filter is a trapezoidal state-variable filter (Simper's form) at
- * twice the sample rate between polyphase IIR halfbands (ZdfLadder's:
+ * twice the sample rate between polyphase IIR halfbands (TransistorLadderFilter's:
  * flat to 20.2 kHz at 48 kHz), its poles the analog ones mapped by
  * z = e^(sT) (so the SVF's g and k are taken from tanh(p T / 2) of the
  * poles p), its low, band and high outputs mixed to match |H| at DC, at

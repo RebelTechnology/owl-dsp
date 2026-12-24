@@ -44,14 +44,14 @@
  * (the previous sample's log term is carried; twice that one sample at a
  * time); HARD_CLIP a few compares, and a division across the knees; LUT
  * two indices, and a division across table points. On the host
- * (tools/bench/AdaaBench.cpp, block 32, a 1 kHz sine at 0.5 and at 3):
+ * (tools/bench/AdaaWaveshaperBench.cpp, block 32, a 1 kHz sine at 0.5 and at 3):
  * TANH 17 to 19 ns a sample against 11 to 15 for tanhf; HARD_CLIP 2.6
  * against 0.7 plain; LUT (129 points) 7 to 8 against 3.6 plain. State:
  * the previous input. Single channel: give each
- * channel its own Adaa. Nothing is allocated outside create() (LUT only);
+ * channel its own AdaaWaveshaper. Nothing is allocated outside create() (LUT only);
  * any memory placement.
  */
-class Adaa : public SignalProcessor {
+class AdaaWaveshaper : public SignalProcessor {
 public:
   enum Curve {
     TANH,
@@ -62,7 +62,7 @@ public:
 
   /** TANH or HARD_CLIP (LUT, which needs a table from create(), gives
    *  TANH) */
-  Adaa(Curve curve = TANH) : curve(curve == LUT ? TANH : curve) {}
+  AdaaWaveshaper(Curve curve = TANH) : curve(curve == LUT ? TANH : curve) {}
 
   Curve getCurve() const {
     return curve;
@@ -165,10 +165,10 @@ public:
       break;
     }
     case HARD_CLIP:
-      run(input, output, len, [](const Adaa*, float a, float b){ return meanClip(a, b); });
+      run(input, output, len, [](const AdaaWaveshaper*, float a, float b){ return meanClip(a, b); });
       break;
     default:
-      run(input, output, len, [](const Adaa* p, float a, float b){ return p->meanLut(a, b); });
+      run(input, output, len, [](const AdaaWaveshaper* p, float a, float b){ return p->meanLut(a, b); });
       break;
     }
   }
@@ -229,8 +229,8 @@ public:
   }
 
   /** TANH or HARD_CLIP */
-  static Adaa* create(Curve curve = TANH){
-    return new Adaa(curve);
+  static AdaaWaveshaper* create(Curve curve = TANH){
+    return new AdaaWaveshaper(curve);
   }
 
   /**
@@ -238,8 +238,8 @@ public:
    * shorter table is held flat at its last point (0 for none), a range
    * that is not positive is 1
    */
-  static Adaa* create(const float* table, size_t size, float range){
-    Adaa* obj = new Adaa(TANH);
+  static AdaaWaveshaper* create(const float* table, size_t size, float range){
+    AdaaWaveshaper* obj = new AdaaWaveshaper(TANH);
     obj->allocate(size, range);
     for(int i = 0; i < obj->n; ++i)
       obj->f[i] = (size_t)i < size ? table[i] : size ? table[size - 1] : 0.0f;
@@ -251,8 +251,8 @@ public:
    * LUT: function sampled at size >= 2 evenly spaced points over [-range,
    * range] (a size below 2 is 2, a range that is not positive is 1)
    */
-  static Adaa* create(float (*function)(float), size_t size, float range){
-    Adaa* obj = new Adaa(TANH);
+  static AdaaWaveshaper* create(float (*function)(float), size_t size, float range){
+    AdaaWaveshaper* obj = new AdaaWaveshaper(TANH);
     obj->allocate(size, range);
     for(int i = 0; i < obj->n; ++i)
       obj->f[i] = function(obj->node(i));
@@ -260,7 +260,7 @@ public:
     return obj;
   }
 
-  static void destroy(Adaa* obj){
+  static void destroy(AdaaWaveshaper* obj){
     delete[] obj->f;
     delete[] obj->F;
     delete obj;

@@ -1,19 +1,28 @@
 /*
- * Host micro-benchmark: ZdfLadder.h at block size 32, resonance 0.9, drive
- * 2, on a 1 kHz sine at full scale: STANDARD and HQ, at the sample rate
- * and oversampled (HQ also with its stages held), with the cutoff set once
- * a block (ramped over it) and
- * with a cutoff per sample, against
- * StateVariableFilter's lowpass at fixed coefficients and with a per-sample
- * tanf, and an inline tanhf. Prints ns per sample and, on x86-64, TSC
- * cycles per sample (the TSC counts at its nominal rate, not the core
- * clock, so treat the cycles as a scaled ns figure), and the share of
- * the Genius 8 voices would take if TSC ticks were its cycles. Relative
- * figures for one machine only, not a device's CPU.
+ * Host micro-benchmark: Korg35Filter.h at block size 32, resonance 0.9, drive 2,
+ * on a 1 kHz sine at full scale: LOWPASS and HIGHPASS, with the cutoff set
+ * once a block (ramped over it) and with a cutoff per sample, against
+ * StateVariableFilter's lowpass at fixed coefficients and an inline tanhf.
+ * Prints ns per sample and, on x86-64, TSC cycles per sample (the TSC
+ * counts at its nominal rate, not the core clock, so treat the cycles as a
+ * scaled ns figure). Relative figures for one machine only, not a
+ * device's CPU.
+ *
+ * Device estimate, from the operation count of one sample (cutoff set once
+ * a block): about 70 single-precision adds and multiplies and 2 divisions
+ * (the two Newton steps), 3 with a cutoff per sample (its tan). At 1 to
+ * 1.5 cycles an FPU op and 14 a VDIV, that is 100 to 135 cycles a sample
+ * (115 to 150 with a cutoff per sample) on the Genius's M7 and the
+ * Alchemist's M4 alike, so about 1.0 to 1.4% of the Genius's 10,000
+ * cycles a sample at 48 kHz and 2.9 to 3.9% of the Alchemist's 3,500, per
+ * filter. On the host Korg35Filter costs about 1.6 times TransistorLadderFilter STANDARD
+ * (94 against 59 TSC cycles a sample), whose own estimate is 70 to 90,
+ * which puts it near the top of that range. To be replaced by a device
+ * figure.
  *
  * Built by `make bench` (BENCHFLAGS); build and run from the owl-dsp directory:
  *
- *   make bench && build/native/bench/ZdfLadderBench
+ *   make bench && build/native/bench/Korg35FilterBench
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +30,7 @@
 #if defined(__x86_64__)
 #include <x86intrin.h>
 #endif
-#include "ZdfLadder.h"
+#include "Korg35Filter.h"
 #include "AudioBuffer.h"
 #include "StateVariableFilter.h"
 
@@ -73,15 +82,12 @@ static Cost perSample(F block){
 }
 
 int main(){
-  // STANDARD, HQ, both oversampled, then HQ oversampled with its stages held
-  ZdfLadder* ladder[5];
-  for(int m = 0; m < 5; ++m){
-    ladder[m] = ZdfLadder::create(SR);
-    ladder[m]->setMode(m == 1 || m >= 3 ? ZdfLadder::HQ : ZdfLadder::STANDARD);
-    ladder[m]->setOversampling(m >= 2);
-    ladder[m]->setStageHold(m == 4);
-    ladder[m]->setResonance(0.9f);
-    ladder[m]->setDrive(2.0f);
+  Korg35Filter* filter[2];
+  for(int m = 0; m < 2; ++m){
+    filter[m] = Korg35Filter::create(SR);
+    filter[m]->setMode((Korg35Filter::Mode)m);
+    filter[m]->setResonance(0.9f);
+    filter[m]->setDrive(2.0f);
   }
   StateVariableFilter* svf = StateVariableFilter::create(SR);
   svf->setLowPass(1000, 0.7f);
@@ -96,49 +102,34 @@ int main(){
     for(size_t i = 0; i < BLOCK; ++i)
       out[i] = tanhf(2.0f * in[i]);
   };
-  auto blockRate = [](ZdfLadder* f){
+  auto blockRate = [](Korg35Filter* f){
     return [f](float* in, float* out, long n){
       f->setCutoff(cutoff[n & 63][0]);
       f->process(in, out, BLOCK);
     };
   };
-  auto audioRate = [](ZdfLadder* f){
+  auto audioRate = [](Korg35Filter* f){
     return [f](float* in, float* out, long n){ f->process(in, out, cutoff[n & 63], BLOCK); };
   };
   auto svfFixed = [svf](float* in, float* out, long){
     FloatArray a(in, BLOCK), b(out, BLOCK);
     svf->process(a, b);
   };
-  auto svfTan = [svf](float* in, float* out, long n){
-    FloatArray a(in, BLOCK), b(out, BLOCK), c(cutoff[n & 63], BLOCK);
-    svf->processLowPass(a, c, 0.7f, b);
-  };
 
   struct { const char* name; Cost c; } rows[] = {
     {"tanhf, inline", perSample(tanh)},
     {"SVF lowpass, fixed", perSample(svfFixed)},
-    {"SVF processLowPass (tanf)", perSample(svfTan)},
-    {"ZdfLadder STANDARD, block", perSample(blockRate(ladder[0]))},
-    {"ZdfLadder STANDARD, per sample", perSample(audioRate(ladder[0]))},
-    {"ZdfLadder HQ, block", perSample(blockRate(ladder[1]))},
-    {"ZdfLadder HQ, per sample", perSample(audioRate(ladder[1]))},
-    {"ZdfLadder STANDARD 2x, block", perSample(blockRate(ladder[2]))},
-    {"ZdfLadder STANDARD 2x, per sample", perSample(audioRate(ladder[2]))},
-    {"ZdfLadder HQ 2x, block", perSample(blockRate(ladder[3]))},
-    {"ZdfLadder HQ 2x, per sample", perSample(audioRate(ladder[3]))},
-    {"ZdfLadder HQ 2x held, block", perSample(blockRate(ladder[4]))},
-    {"ZdfLadder HQ 2x held, per sample", perSample(audioRate(ladder[4]))},
+    {"Korg35Filter LOWPASS, block", perSample(blockRate(filter[0]))},
+    {"Korg35Filter LOWPASS, per sample", perSample(audioRate(filter[0]))},
+    {"Korg35Filter HIGHPASS, block", perSample(blockRate(filter[1]))},
+    {"Korg35Filter HIGHPASS, per sample", perSample(audioRate(filter[1]))},
   };
-  // taking TSC ticks as Genius cycles: 8 voices' share of its 10000 cycles
-  // a sample (its budget is 70% of them)
-  printf("%-34s %10s %12s %10s\n", "block 32, 1 kHz full scale", "ns/sample", "TSC/sample",
-         "8v Genius");
+  printf("%-46s %10s %12s\n", "block 32, 1 kHz full scale", "ns/sample", "TSC/sample");
   for(auto& r : rows)
-    printf("%-34s %10.3f %12.2f %9.2f%%\n", r.name, r.c.ns, r.c.cycles,
-           100 * 8 * r.c.cycles / 10000);
+    printf("%-46s %10.3f %12.2f\n", r.name, r.c.ns, r.c.cycles);
 
-  for(int m = 0; m < 5; ++m)
-    ZdfLadder::destroy(ladder[m]);
+  for(int m = 0; m < 2; ++m)
+    Korg35Filter::destroy(filter[m]);
   StateVariableFilter::destroy(svf);
   return 0;
 }

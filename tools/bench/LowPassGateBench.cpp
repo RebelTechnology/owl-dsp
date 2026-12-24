@@ -4,7 +4,7 @@
  * and the cutoff with it): LOWPASS, VCA and BOTH at the held control, and
  * BOTH with a control per sample, and the circuit mode's three columns,
  * against StateVariableFilter's lowpass
- * at fixed coefficients and Korg35's LOWPASS (block-rate cutoff). Prints
+ * at fixed coefficients and Korg35Filter's LOWPASS (block-rate cutoff). Prints
  * ns per sample and, on x86-64, TSC cycles per sample (the TSC counts at
  * its nominal rate, not the core clock, so treat the cycles as a scaled
  * ns figure). Relative figures for one machine only, not a device's CPU.
@@ -18,7 +18,7 @@
  * to 60; VCA mode is the vactrol alone, about 15. So about 0.5 to 0.7% of the
  * Genius's 10,000 cycles a sample at 48 kHz and 1.4 to 2.0% of the
  * Alchemist's 3,500, per gate. On the host it costs about a third of
- * Korg35 LOWPASS (32 against 94 TSC cycles a sample, Korg35's own estimate
+ * Korg35Filter LOWPASS (32 against 94 TSC cycles a sample, Korg35Filter's own estimate
  * 100 to 135), which puts it below that range; VCA mode is 27 there, the
  * vactrol's sample-to-sample dependency setting the pace rather than its
  * operation count. To be replaced by a device figure.
@@ -44,7 +44,7 @@
 #include <x86intrin.h>
 #endif
 #include "LowPassGate.h"
-#include "Korg35.h"
+#include "Korg35Filter.h"
 #include "AudioBuffer.h"
 #include "StateVariableFilter.h"
 
@@ -111,7 +111,7 @@ int main(){
     circuitLpg[m]->setMode((LowPassGate::Mode)m);
     circuitLpg[m]->setCircuit(true);
   }
-  Korg35* korg = Korg35::create(SR);
+  Korg35Filter* korg = Korg35Filter::create(SR);
   korg->setResonance(0.9f);
   korg->setDrive(2.0f);
   StateVariableFilter* svf = StateVariableFilter::create(SR);
@@ -146,7 +146,7 @@ int main(){
 
   struct { const char* name; Cost c; } rows[] = {
     {"SVF lowpass, fixed", perSample(svfFixed)},
-    {"Korg35 LOWPASS, block", perSample(korgBlock)},
+    {"Korg35Filter LOWPASS, block", perSample(korgBlock)},
     {"LowPassGate LOWPASS, pinged", perSample(held(lpg[0]))},
     {"LowPassGate VCA, pinged", perSample(held(lpg[1]))},
     {"LowPassGate BOTH, pinged", perSample(held(lpg[2]))},
@@ -155,16 +155,16 @@ int main(){
     {"circuit VCA, pinged", perSample(held(circuitLpg[1]))},
     {"circuit BOTH, pinged", perSample(held(circuitLpg[2]))},
   };
-  printf("%-34s %10s %12s\n", "block 32, 1 kHz full scale", "ns/sample", "TSC/sample");
+  printf("%-46s %10s %12s\n", "block 32, 1 kHz full scale", "ns/sample", "TSC/sample");
   for(auto& r : rows)
-    printf("%-34s %10.3f %12.2f\n", r.name, r.c.ns, r.c.cycles);
+    printf("%-46s %10.3f %12.2f\n", r.name, r.c.ns, r.c.cycles);
 
   for(int m = 0; m < 3; ++m)
     LowPassGate::destroy(lpg[m]);
   LowPassGate::destroy(perSampleLpg);
   for(int m = 0; m < 3; ++m)
     LowPassGate::destroy(circuitLpg[m]);
-  Korg35::destroy(korg);
+  Korg35Filter::destroy(korg);
   StateVariableFilter::destroy(svf);
   return 0;
 }

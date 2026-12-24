@@ -60,9 +60,9 @@
  * The cutoff is held to 5 Hz..0.45 fs.
  *
  * Single precision, nothing allocated outside create(). Host cost:
- * tools/bench/Korg35Bench.cpp.
+ * tools/bench/Korg35FilterBench.cpp.
  */
-class Korg35 : public SignalProcessor {
+class Korg35Filter : public SignalProcessor {
 public:
   enum Mode {
     LOWPASS,
@@ -74,7 +74,7 @@ public:
   static constexpr float SAT_LIMIT = 3.0f;
   static constexpr int NEWTON_STEPS = 2;
 
-  Korg35(float sr = 48000): sr(sr) {
+  Korg35Filter(float sr = 48000): sr(sr) {
     setCutoff(1000);
     setResonance(0);
     reset();
@@ -177,10 +177,10 @@ public:
     return p / q;
   }
 
-  static Korg35* create(float sr){
-    return new Korg35(sr);
+  static Korg35Filter* create(float sr){
+    return new Korg35Filter(sr);
   }
-  static void destroy(Korg35* obj){
+  static void destroy(Korg35Filter* obj){
     delete obj;
   }
 

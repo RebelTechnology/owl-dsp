@@ -1,8 +1,8 @@
 #include "TestPatch.hpp"
-#include "Adaa.h"
+#include "AdaaWaveshaper.h"
 
 /*
- * Unit test for Adaa.h: each curve's antiderivative against its closed
+ * Unit test for AdaaWaveshaper.h: each curve's antiderivative against its closed
  * form (log cosh, the clip's quadratic, the LUT's exact piecewise
  * integral); the ADAA mean against a double-precision mean over random
  * segments of every length; the ill-conditioned case near x[n] = x[n-1]
@@ -11,7 +11,7 @@
  * static curve; the plain mode and the block call against the per-sample
  * one; bounds; and ADAA lowering the aliasing of a driven 4.99 kHz sine.
  */
-class AdaaTestPatch : public TestPatch {
+class AdaaWaveshaperTestPatch : public TestPatch {
 public:
   static constexpr float RANGE = 4.0f;
   static constexpr int POINTS = 129;
@@ -58,16 +58,16 @@ public:
   }
 
   // the exact mean of curve c over [b, a], in double
-  static double exactMean(Adaa::Curve c, const float* t, float a, float b){
+  static double exactMean(AdaaWaveshaper::Curve c, const float* t, float a, float b){
     double da = a, db = b, d = da - db;
     if(fabs(d) < 1e-9){
       double m = 0.5 * (da + db);
-      return c == Adaa::TANH ? tanh(m) : c == Adaa::HARD_CLIP ? std::max<double>(-1, std::min<double>(1, m))
+      return c == AdaaWaveshaper::TANH ? tanh(m) : c == AdaaWaveshaper::HARD_CLIP ? std::max<double>(-1, std::min<double>(1, m))
         : lutValue(t, m);
     }
-    if(c == Adaa::TANH)
+    if(c == AdaaWaveshaper::TANH)
       return (logCosh(da) - logCosh(db)) / d;
-    if(c == Adaa::HARD_CLIP)
+    if(c == AdaaWaveshaper::HARD_CLIP)
       return (clipIntegral(da) - clipIntegral(db)) / d;
     return (lutIntegral(t, da) - lutIntegral(t, db)) / d;
   }
@@ -81,7 +81,7 @@ public:
   };
 
   // aliased energy over harmonic energy (dB) of f0 = 499 * 48000 / 4800, at amp
-  static double aliasDb(Adaa& g, float amp){
+  static double aliasDb(AdaaWaveshaper& g, float amp){
     const int N = 4800, CYCLES = 499;
     g.reset();
     for(int n = 0; n < N; ++n)
@@ -108,20 +108,20 @@ public:
     return 10 * log10(std::max<double>(total - harmonic, 1e-30) / harmonic);
   }
 
-  AdaaTestPatch(){
+  AdaaWaveshaperTestPatch(){
     float table[POINTS];
     for(int i = 0; i < POINTS; ++i)
       table[i] = asym(-RANGE + i * (2 * RANGE / (POINTS - 1)));
-    Adaa tanhShaper(Adaa::TANH), clipShaper(Adaa::HARD_CLIP);
-    Adaa* lut = Adaa::create(table, POINTS, RANGE);
-    Adaa* lutFn = Adaa::create(asym, POINTS, RANGE);
-    Adaa* shapers[3] = {&tanhShaper, &clipShaper, lut};
+    AdaaWaveshaper tanhShaper(AdaaWaveshaper::TANH), clipShaper(AdaaWaveshaper::HARD_CLIP);
+    AdaaWaveshaper* lut = AdaaWaveshaper::create(table, POINTS, RANGE);
+    AdaaWaveshaper* lutFn = AdaaWaveshaper::create(asym, POINTS, RANGE);
+    AdaaWaveshaper* shapers[3] = {&tanhShaper, &clipShaper, lut};
     {
       TEST("curves");
-      CHECK_EQUAL(tanhShaper.getCurve(), Adaa::TANH);
-      CHECK_EQUAL(clipShaper.getCurve(), Adaa::HARD_CLIP);
-      CHECK_EQUAL(lut->getCurve(), Adaa::LUT);
-      CHECK_EQUAL(Adaa(Adaa::LUT).getCurve(), Adaa::TANH);
+      CHECK_EQUAL(tanhShaper.getCurve(), AdaaWaveshaper::TANH);
+      CHECK_EQUAL(clipShaper.getCurve(), AdaaWaveshaper::HARD_CLIP);
+      CHECK_EQUAL(lut->getCurve(), AdaaWaveshaper::LUT);
+      CHECK_EQUAL(AdaaWaveshaper(AdaaWaveshaper::LUT).getCurve(), AdaaWaveshaper::TANH);
       for(float x = -6; x <= 6; x += 0.01f){
         CHECK_CLOSE(tanhShaper.shape(x), tanhf(x), 1e-7f);
         CHECK_EQUAL(clipShaper.shape(x), std::max(-1.0f, std::min(1.0f, x)));
@@ -156,17 +156,17 @@ public:
       // log cosh does not overflow
       CHECK_CLOSE(tanhShaper.antiderivative(100.0f), 100.0f - (float)M_LN2, 1e-5f);
       // the LUT of tanh integrates to log cosh, to the table's error
-      Adaa* t = Adaa::create(tanhf, POINTS, RANGE);
+      AdaaWaveshaper* t = AdaaWaveshaper::create(tanhf, POINTS, RANGE);
       float w = 0;
       for(float x = -RANGE; x <= RANGE; x += 0.01f)
         w = std::max(w, fabsf((t->antiderivative(x) - t->antiderivative(0)) - (float)logCosh(x)));
       debugMessage("LUT of tanh against log cosh", w);
       // the interpolation error integrated: about h^2 |f''| / 12 a unit
       CHECK(w < 5e-4f);
-      Adaa::destroy(t);
+      AdaaWaveshaper::destroy(t);
       // a three-point hard clip table is the HARD_CLIP curve, mean and all
       const float clipTable[5] = {-1, -1, 0, 1, 1};
-      Adaa* c = Adaa::create(clipTable, 5, 2.0f);
+      AdaaWaveshaper* c = AdaaWaveshaper::create(clipTable, 5, 2.0f);
       Lcg r;
       float wm = 0;
       for(int i = 0; i < 20000; ++i){
@@ -175,7 +175,7 @@ public:
       }
       debugMessage("clip table against HARD_CLIP", wm);
       CHECK(wm < 2e-6f);
-      Adaa::destroy(c);
+      AdaaWaveshaper::destroy(c);
     }
     {
       TEST("mean against the exact integral");
@@ -198,13 +198,13 @@ public:
       TEST("fallback near x[n] = x[n-1]");
       const float xs[] = {-5.0f, -1.0f, -0.3f, 0.0f, 0.5f, 1.0f, 2.5f};
       for(int s = 0; s < 3; ++s){
-        Adaa& g = *shapers[s];
+        AdaaWaveshaper& g = *shapers[s];
         for(float x : xs){
           // a zero step is the curve itself, exactly
           CHECK_EQUAL(g.mean(x, x), g.shape(x));
           // steps either side of EPSILON agree with the exact mean, so the
           // switch is continuous
-          const float steps[] = {1e-7f, 1e-5f, 0.99f * Adaa::EPSILON, 1.01f * Adaa::EPSILON, 3e-3f};
+          const float steps[] = {1e-7f, 1e-5f, 0.99f * AdaaWaveshaper::EPSILON, 1.01f * AdaaWaveshaper::EPSILON, 3e-3f};
           for(float d : steps){
             float a = x + d;
             float m = g.mean(a, x);
@@ -212,22 +212,22 @@ public:
             CHECK_CLOSE(m, (float)exactMean(g.getCurve(), table, a, x), s == 0 ? 8e-5f : 2e-6f);
             CHECK_EQUAL(g.mean(x, a), m);
           }
-          float below = g.mean(x + 0.999f * Adaa::EPSILON, x);
-          float above = g.mean(x + 1.001f * Adaa::EPSILON, x);
+          float below = g.mean(x + 0.999f * AdaaWaveshaper::EPSILON, x);
+          float above = g.mean(x + 1.001f * AdaaWaveshaper::EPSILON, x);
           CHECK_CLOSE(below, above, s == 0 ? 1e-4f : 4e-6f);
         }
       }
       // short steps across a knee of the clip and a point of the table,
       // where a midpoint would be off by the change of slope times step / 8
-      const float steps[] = {1e-6f, 1e-4f, 0.5f * Adaa::EPSILON, 2 * Adaa::EPSILON};
+      const float steps[] = {1e-6f, 1e-4f, 0.5f * AdaaWaveshaper::EPSILON, 2 * AdaaWaveshaper::EPSILON};
       const float knee = -RANGE + 70 * (2 * RANGE / (POINTS - 1));
       for(float d : steps){
         for(float k : {1.0f, -1.0f}){
           float a = k + 0.3f * d, b = k - 0.7f * d;
-          CHECK_CLOSE(clipShaper.mean(a, b), (float)exactMean(Adaa::HARD_CLIP, table, a, b), 1e-6f);
+          CHECK_CLOSE(clipShaper.mean(a, b), (float)exactMean(AdaaWaveshaper::HARD_CLIP, table, a, b), 1e-6f);
         }
         float a = knee + 0.3f * d, b = knee - 0.7f * d;
-        CHECK_CLOSE(lut->mean(a, b), (float)exactMean(Adaa::LUT, table, a, b), 1e-6f);
+        CHECK_CLOSE(lut->mean(a, b), (float)exactMean(AdaaWaveshaper::LUT, table, a, b), 1e-6f);
       }
     }
     {
@@ -251,7 +251,7 @@ public:
       const float slopes[] = {1e-4f, 4e-3f};
       for(int s = 0; s < 3; ++s){
         for(float k : slopes){
-          Adaa& g = *shapers[s];
+          AdaaWaveshaper& g = *shapers[s];
           g.reset();
           g.process(-3.0f);
           float worstMid = 0, worstNow = 0;
@@ -278,7 +278,7 @@ public:
       for(int i = 0; i < 257; ++i)
         in[i] = (r.next() - 0.5f) * (i < 128 ? 0.002f : 12.0f) + (i < 128 ? 0.3f : 0.0f);
       for(int s = 0; s < 3; ++s){
-        Adaa& g = *shapers[s];
+        AdaaWaveshaper& g = *shapers[s];
         for(int on = 0; on < 2; ++on){
           g.setAntialiasing(on);
           CHECK_EQUAL(g.getAntialiasing(), (bool)on);
@@ -307,7 +307,7 @@ public:
       TEST("bounded");
       Lcg r;
       for(int s = 0; s < 3; ++s){
-        Adaa& g = *shapers[s];
+        AdaaWaveshaper& g = *shapers[s];
         g.reset();
         float peak = 0;
         bool finite = true;
@@ -327,7 +327,7 @@ public:
     {
       TEST("ADAA lowers aliasing");
       for(int s = 0; s < 3; ++s){
-        Adaa& g = *shapers[s];
+        AdaaWaveshaper& g = *shapers[s];
         g.setAntialiasing(true);
         double on = aliasDb(g, 3.0f);
         g.setAntialiasing(false);
@@ -340,13 +340,13 @@ public:
     {
       TEST("LUT edge cases: NaN input, a short table, a bad range");
       const float one[] = {0.3f};
-      Adaa* a = Adaa::create(one, 1, 1.0f);
+      AdaaWaveshaper* a = AdaaWaveshaper::create(one, 1, 1.0f);
       CHECK_CLOSE(a->shape(1.0f), 0.3f, 1e-6f);
       CHECK_CLOSE(a->shape(-1.0f), 0.3f, 1e-6f);
       const float ramp[] = {-1.0f, 0.0f, 1.0f};
-      Adaa* b = Adaa::create(ramp, 3, -2.0f);
+      AdaaWaveshaper* b = AdaaWaveshaper::create(ramp, 3, -2.0f);
       bool finite = true;
-      for(Adaa* g : {a, b, lut}){
+      for(AdaaWaveshaper* g : {a, b, lut}){
         g->reset();
         g->process(NAN);
         g->process(0.0f); // the mean over NaN and 0
@@ -355,10 +355,10 @@ public:
         finite = finite && isfinite(g->shape(NAN)) && isfinite(g->shape(0.5f));
       }
       CHECK(finite);
-      Adaa::destroy(a);
-      Adaa::destroy(b);
+      AdaaWaveshaper::destroy(a);
+      AdaaWaveshaper::destroy(b);
     }
-    Adaa::destroy(lut);
-    Adaa::destroy(lutFn);
+    AdaaWaveshaper::destroy(lut);
+    AdaaWaveshaper::destroy(lutFn);
   }
 };

@@ -1,10 +1,10 @@
 #include <memory>
 #include "TestPatch.hpp"
-#include "Ducker.h"
+#include "SidechainDucker.h"
 #include "RandomLFO.h"
 
 /*
- * Unit test for Ducker.h: the detector's step response has the attack and
+ * Unit test for SidechainDucker.h: the detector's step response has the attack and
  * release time constants as set (and an attack of 0 jumps); the gain is 1,
  * bit-exact, below the threshold, the depth above the knee, a smooth
  * monotone curve inside it, within [10^(-depth/20), 1], and follows the
@@ -14,12 +14,12 @@
  * a step; a sine sidechain over the knee ducks by the depth; silence
  * flushes the detector to 0, and huge or random input stays finite.
  */
-class DuckerTestPatch : public TestPatch {
+class SidechainDuckerTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
 
   // samples from a step until the envelope crosses the fraction f of it
-  static int crossing(Ducker& d, float from, float to, float f){
+  static int crossing(SidechainDucker& d, float from, float to, float f){
     float target = from + f * (to - from);
     for(int n = 0; n < 10 * (int)SR; ++n){
       d.gain(to);
@@ -30,12 +30,12 @@ public:
     return -1;
   }
 
-  DuckerTestPatch(){
+  SidechainDuckerTestPatch(){
     {
       TEST("time constants");
       const float times[][2] = {{0.01f, 0.25f}, {0.001f, 0.05f}, {0.05f, 1.0f}};
       for(auto& t : times){
-        Ducker d(SR);
+        SidechainDucker d(SR);
         d.setAttack(t[0]);
         d.setRelease(t[1]);
         // 1 - 1/e of the step at one time constant, to the sample (to 0.01 %
@@ -48,7 +48,7 @@ public:
         CHECK(abs(down - (int)roundf(t[1] * SR)) <= max(1.0f, 1e-4f * t[1] * SR));
         debugMessage("attack/release samples", (float)up, (float)down);
       }
-      Ducker d(SR);
+      SidechainDucker d(SR);
       d.setAttack(0);
       d.gain(0.3f);
       CHECK_EQUAL(d.getEnvelope(), 0.3f);
@@ -57,7 +57,7 @@ public:
     }
     {
       TEST("gain law");
-      Ducker d(SR);
+      SidechainDucker d(SR);
       d.setThreshold(0.1f, 12.0f);
       d.setDepth(12.0f);
       d.reset();
@@ -88,7 +88,7 @@ public:
       float v = 0.5f * (0.1f + hi), err = 0;
       for(int n = 1; n <= 0.01f * SR; ++n){
         float g = d.gain(v);
-        err = max(err, fabsf(g - d.law(v * (1.0f - expf(-n / (Ducker::SMOOTH * SR))))));
+        err = max(err, fabsf(g - d.law(v * (1.0f - expf(-n / (SidechainDucker::SMOOTH * SR))))));
       }
       CHECK(err < 1e-5f);
       for(int i = 0; i < 0.05f * SR; ++i)
@@ -97,7 +97,7 @@ public:
     }
     {
       TEST("depth 0 is bit-exact");
-      Ducker d(SR);
+      SidechainDucker d(SR);
       d.setDepth(0);
       d.reset();
       RandomSource rng(3);
@@ -122,7 +122,7 @@ public:
         scR[i] = 0.5f * env * rng.nextBipolar();
         wet[i] = rng.nextBipolar();
       }
-      Ducker a(SR), b(SR), c(SR), s(SR), t(SR);
+      SidechainDucker a(SR), b(SR), c(SR), s(SR), t(SR);
       for(size_t i = 0; i < N; ++i)
         ref[i] = a.process(sc[i], wet[i]);
       b.process(sc, wet, out, N);
@@ -144,7 +144,7 @@ public:
         same = same && l[i] == ref[i] && r[i] == refR[i];
       CHECK(same);
       // FloatArray form, in place
-      Ducker u(SR);
+      SidechainDucker u(SR);
       for(size_t i = 0; i < N; ++i)
         l[i] = wet[i];
       u.process(FloatArray(sc, N), FloatArray(l, N), FloatArray(l, N));
@@ -155,7 +155,7 @@ public:
     }
     {
       TEST("settings ramp");
-      Ducker d(SR);
+      SidechainDucker d(SR);
       d.setDepth(0);
       d.reset();
       for(int n = 0; n < 4800; ++n)
@@ -170,7 +170,7 @@ public:
       }
       // a one-pole of PARAM_TIME from 1 towards 10^(-24/20): the largest
       // step is the first, (1 - 10^(-1.2)) / (PARAM_TIME sr)
-      CHECK(step < 1.0f / (Ducker::PARAM_TIME * SR));
+      CHECK(step < 1.0f / (SidechainDucker::PARAM_TIME * SR));
       CHECK_CLOSE(prev, powf(10.0f, -1.2f), 1e-3f);
       // a threshold moved 26 dB, past the level, lets the gain back up
       // smoothly; it crosses the knee in part of the ramp, so a little faster
@@ -182,14 +182,14 @@ public:
         prev = g;
       }
       debugMessage("threshold ramp step", step);
-      CHECK(step < 1.5f / (Ducker::PARAM_TIME * SR));
+      CHECK(step < 1.5f / (SidechainDucker::PARAM_TIME * SR));
       CHECK_CLOSE(prev, 1.0f, 1e-3f);
     }
     {
       TEST("sine sidechain ducks by the depth");
       const float depths[] = {6, 12, 24};
       for(float depth : depths){
-        Ducker d(SR);
+        SidechainDucker d(SR);
         d.setDepth(depth);
         d.reset();
         float lo = 1, hi = 0;
@@ -207,7 +207,7 @@ public:
     }
     {
       TEST("silence flushes, extremes stay finite");
-      Ducker d(SR);
+      SidechainDucker d(SR);
       for(int n = 0; n < 4800; ++n)
         d.gain(1.0f);
       for(int n = 0; n < 60 * SR; ++n)
@@ -222,16 +222,16 @@ public:
       }
       CHECK(finite);
       // a NaN sidechain sample flushes, it does not hold the gain at NaN
-      Ducker q(SR);
+      SidechainDucker q(SR);
       q.gain(NAN);
       for(int n = 0; n < 60 * SR; ++n)
         q.gain(0.0f);
       CHECK_EQUAL(q.getGain(), 1.0f);
       CHECK_EQUAL(q.process(0.0f, 0.5f), 0.5f);
-      Ducker* p = Ducker::create(SR);
+      SidechainDucker* p = SidechainDucker::create(SR);
       CHECK_EQUAL(p->getSampleRate(), SR);
-      CHECK_EQUAL(p->getDepth(), Ducker::DEFAULT_DEPTH);
-      Ducker::destroy(p);
+      CHECK_EQUAL(p->getDepth(), SidechainDucker::DEFAULT_DEPTH);
+      SidechainDucker::destroy(p);
     }
   }
 };

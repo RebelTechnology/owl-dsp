@@ -62,7 +62,7 @@
  * under -60 dB A-weighted on every octave from 110 to 1760 Hz at 10 V,
  * where order 1 at the rate is -32 dB at 1760 Hz). The latency,
  * getLatency(), is then 2 HB_TAPS - 1.5 samples plus ADAA's delay at the
- * doubled rate: 19 at order 2. A design that runs Folder259 at a multiple
+ * doubled rate: 19 at order 2. A design that runs BuchlaWavefolder at a multiple
  * of its rate already sets 1.
  *
  * Input and output: Vin = drive x, so drive is the volts a unit input
@@ -79,13 +79,13 @@
  * order 2, a sort of three, a compare for each threshold under the
  * greatest |Vin| of the three, and two divisions for each the three
  * straddle; plus the pole; oversampled, twice that and the two halfbands
- * (21 multiplies). On the host (tools/bench/Folder259Bench.cpp, block 32,
+ * (21 multiplies). On the host (tools/bench/BuchlaWavefolderBench.cpp, block 32,
  * a 1 kHz sine at drives 0.5, 3 and 10 V): at the rate, order 2 6 to 8 ns
  * a sample, order 1 4 to 6, the plain fold 4 to 6; at twice the rate
  * (the defaults) order 2 17 to 24, order 1 16 to 21, plain 14 to 20. Single channel; nothing is allocated outside
  * create(); any memory placement.
  */
-class Folder259 : public SignalProcessor {
+class BuchlaWavefolder : public SignalProcessor {
 public:
   static constexpr int CELLS = 5;
   // the summers' parts (ohms, farads) and the cell op-amps' rail (V)
@@ -99,7 +99,7 @@ public:
     3.159119960e-01f, -9.906878206e-02f, 5.251087362e-02f, -3.098618462e-02f, 1.848745561e-02f,
     -1.064907027e-02f, 5.707912433e-03f, -2.717897827e-03f, 1.052878639e-03f, -2.491814906e-04f};
 
-  Folder259(float sampleRate = 48000.0f){
+  BuchlaWavefolder(float sampleRate = 48000.0f){
     setSampleRate(sampleRate);
     reset();
   }
@@ -271,11 +271,11 @@ public:
     processBlock(input, output, driveIn, len);
   }
 
-  static Folder259* create(float sampleRate = 48000.0f){
-    return new Folder259(sampleRate);
+  static BuchlaWavefolder* create(float sampleRate = 48000.0f){
+    return new BuchlaWavefolder(sampleRate);
   }
 
-  static void destroy(Folder259* obj){
+  static void destroy(BuchlaWavefolder* obj){
     delete obj;
   }
 
