@@ -76,8 +76,13 @@ public:
   }
   /** The loop gain in dB that a delay of `delay` samples needs for this T60 */
   static float gainDb(float t60, float delay, float sr){
-    if(!(t60 > 0.0f))
-      return MIN_GAIN_DB;
+    // on the bits, one test for all but a positive finite T60: an infinite one (freeze) is 0 dB, as under
+    // -ffast-math a vectorised division may be a reciprocal estimate, whose refinement makes NaN of inf * 0;
+    // 0, negative or NaN is MIN_GAIN_DB
+    uint32_t bits;
+    __builtin_memcpy(&bits, &t60, sizeof(bits));
+    if(bits - 1u >= 0x7f7fffffu)
+      return bits == 0x7f800000u ? 0.0f : MIN_GAIN_DB;
     return std::max(-60.0f * delay / (sr * t60), MIN_GAIN_DB);
   }
   /** The T60 that a loop gain of `db` (negative) gives a delay of `delay` samples */

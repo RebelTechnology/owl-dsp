@@ -23,8 +23,9 @@ public:
   static constexpr float SR = 48000;
   static constexpr int M = 1024;
   // the paths' bits apart under -ffast-math: they round the phase differently, a bit at a time, and the running
-  // phase carries it on, to an edge a fraction of a sample apart
-  static constexpr float FAST_MATH_DIFF = 0.03f;
+  // phase carries it on, to an edge a fraction of a sample apart; an edge's place, the phase past it over the
+  // increment, moves the most near a zero increment (FM through zero), up to 0.12 with GCC
+  static constexpr float FAST_MATH_DIFF = 0.25f;
 
   struct Case {
     BlepOscillator::Waveform wave;

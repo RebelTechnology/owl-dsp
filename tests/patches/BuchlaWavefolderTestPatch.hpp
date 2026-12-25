@@ -315,8 +315,9 @@ public:
         worst = std::max(worst, e);
         if(fabsf(s1) < 1e-3f && fabsf(s2) < 1e-3f)
           worstShort = std::max(worstShort, e);
+        // exact as fold()'s; under -ffast-math within two bits of the terms (GCC: 1.3e-5)
         float m = BuchlaWavefolder::foldMean2(a, b, c), nm = BuchlaWavefolder::foldMean2(-a, -b, -c);
-        odd = odd && (nm == -m || fastMathClose(nm, -m, 1e-5f));
+        odd = odd && (nm == -m || fastMathClose(nm, -m, 3e-5f));
       }
       debugMessage("second-order mean error, all and short", worst, worstShort);
       CHECK(worst < 5e-5f);

@@ -464,8 +464,9 @@ public:
     // back in JP the ratios are Szabo's
     saw->setMode(SupersawOscillator::JP);
     CHECK_EQUAL(saw->getSawCount(), SupersawOscillator::VOICES);
+    // opaque(): -ffast-math may move the 1 + across the compare, and round the constant side its own way
     for(int k = 0; k < SupersawOscillator::VOICES; ++k)
-      CHECK_EQUAL(saw->getVoiceRatio(k), 1 + SupersawOscillator::OFFSETS[k] * 1.0f);
+      CHECK_EQUAL(opaque(saw->getVoiceRatio(k)), 1 + SupersawOscillator::OFFSETS[k] * 1.0f);
     SupersawOscillator::destroy(saw);
   }
 

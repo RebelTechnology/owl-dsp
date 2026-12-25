@@ -587,14 +587,14 @@ public:
         s->setSeed(7);
         s->pluck(0.8f);
         render(s, y, n, len, in);
-        CHECK(memcmp(ref, y, n * sizeof(float)) == 0);
+        CHECK(sameSamples(ref, y, n, 1e-6f));
       }
       s->reset();
       s->setSeed(7);
       s->pluck(0.8f);
       memcpy(y, in, n * sizeof(float));
       render(s, y, n, 32, y);
-      CHECK(memcmp(ref, y, n * sizeof(float)) == 0);
+      CHECK(sameSamples(ref, y, n, 1e-6f));
       delete[] in;
       delete[] ref;
       delete[] y;
@@ -1078,7 +1078,7 @@ public:
               debugMessage("resetSpread: spread, case, worst difference re the peak", (float)spread, (float)how,
                            (float)(worst / peak));
           }else{
-            CHECK(memcmp(ya, yb, n * sizeof(float)) == 0);
+            CHECK(sameSamples(ya, yb, n, 1e-6f));
             if(memcmp(ya, yb, n * sizeof(float)) != 0){
               size_t i = 0;
               while(ya[i] == yb[i])

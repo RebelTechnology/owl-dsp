@@ -148,7 +148,8 @@ public:
     Diffuser<N>::destroy(d);
   }
 
-  // the block output equals the frame output, bit for bit, at any block length
+  // the block output equals the frame output, bit for bit, at any block length (under -ffast-math within
+  // rounding: sameSamples())
   template<size_t N, class D, class Make>
   void testBlocks(Make make){
     const size_t total = 4000;
@@ -185,11 +186,10 @@ public:
           d->process(in, out, n);
         }
       }
-      size_t differ = 0;
+      bool same = true;
       for(size_t i = 0; i < N; ++i)
-        for(size_t t = 0; t < total; ++t)
-          differ += z[i][t] != y[i][t];
-      CHECK_EQUAL(differ, 0);
+        same = sameSamples(y[i], z[i], total, 1e-6f) && same;
+      CHECK(same);
       release<N>(z);
       D::destroy(d);
     }

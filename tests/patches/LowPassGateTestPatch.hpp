@@ -406,9 +406,9 @@ public:
         yc[i] = c.process(in[i]);
         ye[i] = e.process(in[i]);
       }
-      bool same = true, off = true, differs = false;
+      bool same = sameSamples(ya, yb, 960, 1e-6f) && sameSamples(ya, yc, 960, 1e-6f);
+      bool off = true, differs = false;
       for(int i = 0; i < 960; ++i){
-        same = same && ya[i] == yb[i] && ya[i] == yc[i];
         off = off && yd[i] == ye[i];
         differs = differs || ya[i] != ye[i];
       }

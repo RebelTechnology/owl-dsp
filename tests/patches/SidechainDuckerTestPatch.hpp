@@ -63,8 +63,10 @@ public:
       d.reset();
       float hi = 0.1f * powf(10.0f, 12.0f / 20.0f);
       float floor = powf(10.0f, -12.0f / 20.0f);
+      // opaque(): -ffast-math may fold the input's rounding into law()'s multiply, which puts 0.1 a hair above
+      // the threshold
       for(int i = 0; i <= 100; ++i)
-        CHECK_EQUAL(d.law(i * 0.001f), 1.0f);
+        CHECK_EQUAL(d.law(opaque(i * 0.001f)), 1.0f);
       CHECK_CLOSE(d.law(hi * 1.001f), floor, 1e-6f);
       CHECK_CLOSE(d.law(5.0f), floor, 1e-6f);
       // the knee: half the depth (as a gain) at its middle, zero slope at

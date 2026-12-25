@@ -4,6 +4,13 @@
 
 class FractionalCircularFloatBufferTestPatch : public TestPatch {
 public:
+  // read() against readAt() on samples up to 53: under -ffast-math the compiler may fold the writes into either
+  // read and round it its own way, by up to half an ulp of the samples
+#ifdef __FAST_MATH__
+  static constexpr float READ_TOLERANCE = 4e-6f;
+#else
+  static constexpr float READ_TOLERANCE = 2 * FLT_EPSILON;
+#endif
   FractionalCircularFloatBufferTestPatch(){
     {
       TEST("Default ctor");
@@ -76,7 +83,7 @@ public:
 	buffer->write(i*i*0.1f);
       for(float pos : {0.0f, 0.25f, 3.5f, 10.25f, 14.75f, 15.5f}){
 	buffer->setReadIndex(pos);
-	CHECK_CLOSE(buffer->read(), buffer->readAt(pos), DEFAULT_TOLERANCE);
+	CHECK_CLOSE(buffer->read(), buffer->readAt(pos), READ_TOLERANCE);
 	CHECK_CLOSE(buffer->getReadIndex(), fmodf(pos+1, 16), DEFAULT_TOLERANCE);
       }
       FractionalCircularFloatBuffer::destroy(buffer);
@@ -93,7 +100,7 @@ public:
 	buffer->setReadIndex(pos);
 	buffer->read(output, 8);
 	for(size_t i=0; i<8; ++i)
-	  CHECK_CLOSE(output[i], buffer->readAt(pos+i), DEFAULT_TOLERANCE);
+	  CHECK_CLOSE(output[i], buffer->readAt(pos+i), READ_TOLERANCE);
 	CHECK_EQUAL(output[8], -1000);
 	CHECK_CLOSE(buffer->getReadIndex(), fmodf(pos+8, 16), DEFAULT_TOLERANCE);
       }

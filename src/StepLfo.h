@@ -208,7 +208,10 @@ public:
   /** The internal clock's tempo, MIN_BPM to MAX_BPM */
   void setTempo(float value){
     bpm = std::clamp(value, MIN_BPM, MAX_BPM);
-    float s = sr * 60 / (bpm * PPQN);
+    // a true division: for a constant tempo -ffast-math would multiply by a rounded 1 / bpm, and a clock of whole
+    // samples (120 bpm at 48 kHz) would be off by an ulp, its steps a sample late now and then
+    volatile float pulsesPerMinute = bpm * PPQN;
+    float s = sr * 60 / pulsesPerMinute;
     // keep the position in the pulse
     if(!external && spp > 0)
       toPulse *= s / spp;

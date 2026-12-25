@@ -216,7 +216,10 @@ public:
             float m = g.mean(a, x);
             CHECK(finiteSample(m));
             CHECK_CLOSE(m, (float)exactMean(g.getCurve(), table, a, x), s == 0 ? 8e-5f * TANH_LOSS : 2e-6f);
-            CHECK_EQUAL(g.mean(x, a), m);
+            // symmetric, exactly; TANH under -ffast-math, where each order's cancelling differences round their
+            // own way, to its error bound (GCC for a Cortex-M: 2.9e-4)
+            float swapped = g.mean(x, a);
+            CHECK(swapped == m || (s == 0 && fastMathClose(swapped, m, 8e-5f * TANH_LOSS)));
           }
           float below = g.mean(x + 0.999f * AdaaWaveshaper::EPSILON, x);
           float above = g.mean(x + 1.001f * AdaaWaveshaper::EPSILON, x);
@@ -300,9 +303,10 @@ public:
           }
           CHECK(same);
           if(!on){
+            // TANH's block loop under -ffast-math: rounded its own way, by an ulp
             bool plain = true;
             for(int i = 0; i < 257; ++i)
-              plain = plain && out[i] == g.shape(in[i]);
+              plain = plain && (out[i] == g.shape(in[i]) || (s == 0 && fastMathClose(out[i], g.shape(in[i]), 2e-7f)));
             CHECK(plain);
           }
         }

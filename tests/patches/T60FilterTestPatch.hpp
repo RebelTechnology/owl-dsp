@@ -346,7 +346,8 @@ public:
       for(int way = 0; way < 2; ++way){
         float t60[BANDS];
         for(size_t k = 0; k < BANDS; ++k)
-          t60[k] = (k < BANDS / 2) == (way == 0) ? INFINITY : 2.0f;
+          // infinity(): -ffinite-math-only may fold the INFINITY constant's tests below
+          t60[k] = (k < BANDS / 2) == (way == 0) ? infinity() : 2.0f;
         for(size_t i = 0; i < 8; ++i){
           const float delay = (float)delays[i];
           TwoStageT60Filter* f = TwoStageT60Filter::create(SR, delay, t60);

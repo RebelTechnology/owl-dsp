@@ -116,10 +116,10 @@ public:
       float ys[8];
       memcpy(ys, xs, sizeof(xs));
       DrumMath::drive(ys, 8, 0.6f, DrumMath::driveNorm(0.6f));
-      bool same = true;
+      float zs[8];
       for(int i = 0; i < 8; ++i)
-        same = same && ys[i] == DrumMath::drive(xs[i], 0.6f, DrumMath::driveNorm(0.6f));
-      CHECK(same);
+        zs[i] = DrumMath::drive(xs[i], 0.6f, DrumMath::driveNorm(0.6f));
+      CHECK(sameSamples(zs, ys, 8, 1e-6f));
     }
     {
       TEST("DrumBiquad");

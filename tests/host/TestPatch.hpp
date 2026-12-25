@@ -77,6 +77,25 @@ public:
     return false;
 #endif
   }
+  /* n samples of a and b the same bit for bit; under -ffast-math, also within tol times a's peak, with the worst
+   * difference in a message: two paths to one signal (a block length, a vectorised loop and its remainder) may
+   * round their own way there */
+  static bool sameSamples(const float* a, const float* b, size_t n, float tol){
+    if(__builtin_memcmp(a, b, n * sizeof(float)) == 0)
+      return true;
+#ifdef __FAST_MATH__
+    float peak = 0, worst = 0;
+    for(size_t i = 0; i < n; ++i){
+      peak = std::max(peak, fabsf(a[i]));
+      worst = std::max(worst, fabsf(a[i] - b[i]));
+    }
+    debugMessage("fast-math: worst difference re the peak, ppm", worst / peak * 1e6f);
+    return worst <= tol * peak;
+#else
+    (void)tol;
+    return false;
+#endif
+  }
   /* x, rounded to a float the compiler can't see through: under -ffast-math it may fold an input's rounding into
    * the expression that uses it, where a reference (fmodf, double) gets the rounded input */
   static float opaque(float x){

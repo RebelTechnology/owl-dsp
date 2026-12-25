@@ -455,7 +455,7 @@ public:
             size_t k = min(len, n - i);
             w->process(pr + i, nullptr, y + i, k);
           }
-          CHECK(memcmp(ref, y, n * sizeof(float)) == 0);
+          CHECK(sameSamples(ref, y, n, 5e-6f));
           WindBore::destroy(w);
         }
         // in place: the pressure buffer is the output
@@ -464,7 +464,7 @@ public:
         memcpy(y + 1, pr + 1, (n - 1) * sizeof(float));
         for(size_t i = 1; i < n; i += 50)
           w->process(y + i, nullptr, y + i, min((size_t)50, n - i));
-        CHECK(memcmp(ref, y, n * sizeof(float)) == 0);
+        CHECK(sameSamples(ref, y, n, 5e-6f));
         WindBore::destroy(w);
         // a noise buffer of the same white noise is the internal noise
         RandomSource r(0x5eed);
@@ -475,7 +475,7 @@ public:
         w->process(nullptr, nz, y, 1);
         for(size_t i = 1; i < n; i += 32)
           w->process(pr + i, nz + i, y + i, min((size_t)32, n - i));
-        CHECK(memcmp(ref, y, n * sizeof(float)) == 0);
+        CHECK(sameSamples(ref, y, n, 5e-6f));
         WindBore::destroy(w);
         delete[] nz;
         delete[] ref;
