@@ -527,7 +527,7 @@ public:
             in[0] = 1;
           t->process(in, out);
           for(size_t i = 0; i < SpringTank::CHUNK; ++i)
-            finite = finite && std::isfinite(out[i]) && fabsf(out[i]) < 100;
+            finite = finite && finiteSample(out[i]) && fabsf(out[i]) < 100;
         }
         CHECK(finite);
         FloatArray::destroy(in);

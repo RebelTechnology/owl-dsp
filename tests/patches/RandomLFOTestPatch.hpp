@@ -222,7 +222,7 @@ public:
       CHECK_EQUAL(noise.getHigh(), 0.25f * noise.getControlRate());
       bool finite = true;
       for(int i = 0; i < 48000; ++i)
-        finite = finite && isfinite(noise.generate());
+        finite = finite && finiteSample(noise.generate());
       CHECK(finite);
     }
     {

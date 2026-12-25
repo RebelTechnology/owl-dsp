@@ -454,10 +454,12 @@ public:
       impulse(f, LEN, y[k]);
       FDN<N>::destroy(f);
     }
+    // under -ffast-math the dense product may sum in another order: there within 1e-6 (1e-8 seen)
+    auto eq = [](float p, float q){ return p == q || fastMathClose(p, q, 1e-6f); };
     bool same = true;
     double e = 0, d = 0;
     for(size_t n = 0; n < LEN; ++n){
-      same = same && y[1][n] == y[0][n] && y[2][n] == y[0][n];
+      same = same && eq(y[1][n], y[0][n]) && eq(y[2][n], y[0][n]);
       e += (double)y[0][n] * y[0][n];
       d += ((double)y[3][n] - y[0][n]) * ((double)y[3][n] - y[0][n]);
     }
@@ -485,7 +487,7 @@ public:
         x[i] = rng.uniform(-0.1f, 0.1f);
       f->process(x, y, 32);
       for(size_t i = 0; i < 32; ++i){
-        finite = finite && isfinite(y[i]);
+        finite = finite && finiteSample(y[i]);
         peak = max(peak, fabsf(y[i]));
       }
     }
@@ -987,14 +989,14 @@ public:
         bool finite = true;
         float peak = 0;
         for(size_t n = 0; n < len; ++n){
-          finite = finite && std::isfinite(y[n]);
+          finite = finite && finiteSample(y[n]);
           peak = std::max(peak, fabsf(y[n]));
         }
         CHECK(finite);
         CHECK(peak > 1e-4f);
         CHECK(peak < 10);
-        CHECK(std::isfinite(f->getFilter(0)->getMagnitude(1000)));
-        CHECK(std::isfinite(f->getCorrector(0)->getMagnitude(1000)));
+        CHECK(finiteSample(f->getFilter(0)->getMagnitude(1000)));
+        CHECK(finiteSample(f->getCorrector(0)->getMagnitude(1000)));
         FloatArray::destroy(x);
         FloatArray::destroy(y);
         FDN<4>::destroy(f);
@@ -1142,7 +1144,7 @@ public:
         x[0] = 0;
         float py = 0;
         for(size_t i = 0; i < block; ++i){
-          finite = finite && isfinite(y[i]);
+          finite = finite && finiteSample(y[i]);
           py = max(py, fabsf(y[i]));
         }
         if(b < 10 * second)

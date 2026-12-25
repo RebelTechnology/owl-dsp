@@ -160,7 +160,7 @@ public:
       TEST("log term's exp and log1p against double");
       double eExp = 0, eExpAbs = 0, eLog = 0;
       for(int i = 0; i <= 200000; ++i){
-        float x = -87.0f * i / 200000;
+        float x = opaque(-87.0f * i / 200000);
         double e = fabs(TapeSaturator::expNeg(x) - exp((double)x));
         eExpAbs = std::max(eExpAbs, e);
         if(x >= -10)
@@ -279,12 +279,33 @@ public:
       bool finite = true;
       for(int n = 0; n < 96000; ++n){
         float y = loud.process((n & 1 ? 10.0f : 1.0f) * rng.nextBipolar());
-        finite = finite && y == y;
+        finite = finite && finiteSample(y);
         big = max(big, fabsf(y));
       }
       CHECK(finite);
       debugMessage("hysteresis peak at drive 10", big);
       CHECK(big <= TapeSaturator::OUTPUT_GAIN / 10 * (1 + 1e-6f));
+      // a NaN or inf input sample resets the loop, which answers again: not held at a rail
+      for(float bad : {notANumber(), infinity()}){
+        TapeSaturator t(SR, 2.0f);
+        t.setMode(TapeSaturator::HYSTERESIS);
+        for(int n = 0; n < 4800; ++n)
+          t.process(0.5f * sinf(n * 0.05f));
+        t.process(bad);
+        float lo = 0, hi = 0;
+        finite = true;
+        for(int n = 0; n < 4800; ++n){
+          float y = t.process(0.5f * sinf(n * 0.05f));
+          finite = finite && finiteSample(y);
+          if(n >= 2400){
+            lo = min(lo, y);
+            hi = max(hi, y);
+          }
+        }
+        debugMessage("hysteresis after a NaN or inf, low/high", lo, hi);
+        CHECK(finite);
+        CHECK(hi - lo > 0.1f);
+      }
     }
     {
       TEST("head bump and loss");

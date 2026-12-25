@@ -122,11 +122,22 @@ public:
     CHECK(unit);
     // a T60 not above 0 is flat, as INFINITY
     v->setT60(-1);
-    CHECK(std::isinf(v->getT60()));
+    CHECK(infiniteSample(v->getT60()));
     unit = true;
     for(size_t m = 0; m < v->getPulseCount(); ++m)
       unit = unit && fabsf(v->getGain(0, m)) == 1.0f;
     CHECK(unit);
+    // and so is a NaN one
+    for(int k = 0; k < 2; ++k){
+      if(k)
+        v->configure(1500, 0.01f, notANumber());
+      else
+        v->setT60(notANumber());
+      unit = true;
+      for(size_t m = 0; m < v->getPulseCount(); ++m)
+        unit = unit && finiteSample(v->getGain(0, m)) && fabsf(v->getGain(0, m)) == 1.0f;
+      CHECK(unit);
+    }
     VelvetNoise::destroy(v);
   }
 
@@ -223,9 +234,17 @@ public:
     bool exact = true;
     for(size_t m = 0; m < d->getPulseCount(); ++m){
       int j = (int)floorf(d->getOffset(0, m) / end * (K - 1) + 0.5f);
-      exact = exact && d->getSlot(0, m) == j;
+      bool hit = d->getSlot(0, m) == j;
+#ifdef __FAST_MATH__
+      // on a rounding boundary (40000 / 48000 * 3 + 0.5), the reciprocal divide may round either way
+      double v = (double)d->getOffset(0, m) / end * (K - 1) + 0.5;
+      hit = hit || (abs(d->getSlot(0, m) - j) == 1 && fabs(v - floor(v + 0.5)) < 1e-4);
+#endif
+      exact = exact && hit;
     }
     CHECK(exact);
+    d->setSpread(notANumber()); // NaN takes 0
+    CHECK_EQUAL(d->getSpread(), 0.0f);
     d->setSpread(0.5f);
     double early = 0, late = 0;
     size_t ne = 0, nl = 0, n = d->getPulseCount();

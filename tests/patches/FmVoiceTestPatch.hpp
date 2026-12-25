@@ -1226,7 +1226,7 @@ public:
       v->generate(FloatArray(out, 64));
       bool finite = true;
       for(size_t i = 0; i < 64; ++i)
-        finite = finite && isfinite(out[i]);
+        finite = finite && finiteSample(out[i]);
       CHECK(finite);
       FmVoice::destroy(v);
     }

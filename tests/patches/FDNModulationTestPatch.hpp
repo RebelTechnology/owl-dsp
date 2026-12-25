@@ -618,7 +618,7 @@ public:
         x[0] = 0;
         float pz = 0;
         for(size_t i = 0; i < block; ++i){
-          finite = finite && isfinite(z[i]);
+          finite = finite && finiteSample(z[i]);
           pz = max(pz, fabsf(z[i]));
         }
         if(b < 10 * second)

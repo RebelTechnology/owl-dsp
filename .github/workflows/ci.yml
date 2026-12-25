@@ -49,6 +49,18 @@ jobs:
       - name: Unit tests (address, leak and undefined behaviour sanitizers)
         run: make -j4 test BUILD=build/sanitize
 
+  fastmath:
+    name: test with -ffast-math
+    runs-on: ubuntu-latest
+    # the devices build with -O3 -ffast-math: NaN and inf guards, and the tests' own checks, must hold there
+    env:
+      CFLAGS: -O3 -ffast-math
+      CXXFLAGS: -O3 -ffast-math
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (-O3 -ffast-math)
+        run: make -j4 test BUILD=build/fastmath
+
   web:
     name: build (web)
     runs-on: ubuntu-latest

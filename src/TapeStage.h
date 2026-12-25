@@ -1,6 +1,7 @@
 #ifndef __TapeStage_h__
 #define __TapeStage_h__
 
+#include <float.h>
 #include <stdint.h>
 #include <string.h>
 #include "owlmath.h"
@@ -287,9 +288,10 @@ private:
     float hm = 0.5f * (h + h1), hdm = 0.5f * (hd + hd1);
     float k2 = T * hdm * slope(m + 0.5f * k1, hm, hdm);
     float next = m + k2;
-    if(!(fabsf(next) <= 1.0f)){
-      // a step too large for one RK2 step, or a non-finite state
-      if(next == next){
+    // a step too large for one RK2 step, or a non-finite state; fabs_below() as under -ffast-math a float compare
+    // can let NaN through, and next == next is true
+    if(!fabs_below(next, 1.0f)){
+      if(fabs_below(next, FLT_MAX)){
         next = next > 0.0f ? 1.0f : -1.0f;
       }else{
         next = 0;

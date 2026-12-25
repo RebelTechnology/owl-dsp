@@ -178,7 +178,8 @@ public:
         a->generate(ba);
         b->generate(bb);
         for(int j = 0; j < 32; ++j)
-          finite = finite && isfinite(ba[j].re) && isfinite(ba[j].im) && isfinite(bb[j].re) && isfinite(bb[j].im);
+          finite = finite && finiteSample(ba[j].re) && finiteSample(ba[j].im) && finiteSample(bb[j].re) &&
+            finiteSample(bb[j].im);
       }
       CHECK(finite);
       ComplexFloatArray::destroy(ba);

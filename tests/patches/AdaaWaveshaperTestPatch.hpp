@@ -15,6 +15,12 @@ class AdaaWaveshaperTestPatch : public TestPatch {
 public:
   static constexpr float RANGE = 4.0f;
   static constexpr int POINTS = 129;
+#ifdef __FAST_MATH__
+  // TANH's error bounds: reassociation undoes meanTanh's grouping against cancellation, about ten times the error
+  static constexpr float TANH_LOSS = 10;
+#else
+  static constexpr float TANH_LOSS = 1;
+#endif
 
   // an asymmetric soft clip: tanh above zero, a harder, lower one below
   static float asym(float x){
@@ -191,7 +197,7 @@ public:
           worst = std::max(worst, e);
         }
         debugMessage("mean error", (float)s, worst);
-        CHECK(worst < (s == 0 ? 1e-4f : 4e-6f));
+        CHECK(worst < (s == 0 ? 1e-4f * TANH_LOSS : 4e-6f));
       }
     }
     {
@@ -208,13 +214,13 @@ public:
           for(float d : steps){
             float a = x + d;
             float m = g.mean(a, x);
-            CHECK(isfinite(m));
-            CHECK_CLOSE(m, (float)exactMean(g.getCurve(), table, a, x), s == 0 ? 8e-5f : 2e-6f);
+            CHECK(finiteSample(m));
+            CHECK_CLOSE(m, (float)exactMean(g.getCurve(), table, a, x), s == 0 ? 8e-5f * TANH_LOSS : 2e-6f);
             CHECK_EQUAL(g.mean(x, a), m);
           }
           float below = g.mean(x + 0.999f * AdaaWaveshaper::EPSILON, x);
           float above = g.mean(x + 1.001f * AdaaWaveshaper::EPSILON, x);
-          CHECK_CLOSE(below, above, s == 0 ? 1e-4f : 4e-6f);
+          CHECK_CLOSE(below, above, s == 0 ? 1e-4f * TANH_LOSS : 4e-6f);
         }
       }
       // short steps across a knee of the clip and a point of the table,
@@ -266,7 +272,7 @@ public:
           // piece for HARD_CLIP and LUT, and across a table point off by
           // the change of slope (h |f''| <= 0.1) times k / 8; and half a
           // step of slope at most 1 (the asymmetric curve's is 1 at zero)
-          CHECK(worstMid < (s == 0 ? 5e-5f : s == 1 ? 2e-6f : 0.1f * k / 8 + 2e-6f));
+          CHECK(worstMid < (s == 0 ? 5e-5f * TANH_LOSS : s == 1 ? 2e-6f : 0.1f * k / 8 + 2e-6f));
           CHECK(worstNow <= 0.5f * k * 1.001f + 5e-5f);
         }
       }
@@ -287,8 +293,11 @@ public:
           g.process(in + 100, out + 100, 157);
           g.reset();
           bool same = true;
-          for(int i = 0; i < 257; ++i)
-            same = same && g.process(in[i]) == out[i];
+          for(int i = 0; i < 257; ++i){
+            float y = g.process(in[i]);
+            // TANH's block loop and meanTanh: fast-math reassociates each its own way (TANH_LOSS)
+            same = same && (y == out[i] || (s == 0 && fastMathClose(y, out[i], 1e-4f)));
+          }
           CHECK(same);
           if(!on){
             bool plain = true;
@@ -314,7 +323,7 @@ public:
         for(int n = 0; n < 48000; ++n){
           float y = g.process((r.next() - 0.5f) * (n & 1 ? 200.0f : 2.0f));
           peak = std::max(peak, fabsf(y));
-          finite = finite && isfinite(y);
+          finite = finite && finiteSample(y);
         }
         CHECK(finite);
         CHECK(peak <= 1.0f + 1e-5f);
@@ -346,13 +355,20 @@ public:
       const float ramp[] = {-1.0f, 0.0f, 1.0f};
       AdaaWaveshaper* b = AdaaWaveshaper::create(ramp, 3, -2.0f);
       bool finite = true;
+      const float nan = notANumber();
       for(AdaaWaveshaper* g : {a, b, lut}){
         g->reset();
-        g->process(NAN);
-        g->process(0.0f); // the mean over NaN and 0
+        g->process(nan);
+        finite = finite && finiteSample(g->process(0.0f)); // the mean over NaN and 0
         for(int n = 0; n < 4; ++n)
-          finite = finite && isfinite(g->process(0.25f * n));
-        finite = finite && isfinite(g->shape(NAN)) && isfinite(g->shape(0.5f));
+          finite = finite && finiteSample(g->process(0.25f * n));
+        finite = finite && finiteSample(g->shape(nan)) && finiteSample(g->shape(0.5f));
+        for(float x = -5.0f; x <= 5.0f; x += 0.25f)
+          finite = finite && finiteSample(g->mean(nan, x)) && finiteSample(g->mean(x, nan));
+        float in[4] = {0.5f, nan, 0.25f, 0.5f}, out[4];
+        g->process(in, out, 4);
+        for(int i = 1; i < 4; ++i)
+          finite = finite && finiteSample(out[i]);
       }
       CHECK(finite);
       AdaaWaveshaper::destroy(a);

@@ -1,5 +1,12 @@
 #include "MipWavetableOscillator.h"
+#include <float.h>
 #include <string.h>
+
+// v if |v| <= MAX_SAMPLE, else (and for NaN and inf) 0: on the bits, as under -ffast-math a float compare can let
+// NaN through
+static inline float sourceSample(float v){
+  return fabs_below(v, nextafterf(MipWavetableOscillator::MAX_SAMPLE, FLT_MAX)) ? v : 0.0f;
+}
 
 static uint32_t log2i(size_t n){
   uint32_t b = 0;
@@ -270,7 +277,7 @@ bool MipWavetableOscillator::setFrame(size_t index, const float* samples, size_t
   if(index >= maxFrames || n < 4 || n > sourceLength || !isPowerOfTwo(n))
     return false;
   for(size_t i = 0; i < n; ++i)
-    work[i] = fabsf(samples[i]) <= MAX_SAMPLE ? samples[i] : 0.0f;
+    work[i] = sourceSample(samples[i]);
   build(index, n);
   return true;
 }
@@ -279,7 +286,7 @@ bool MipWavetableOscillator::beginFrame(size_t index, const float* samples, size
   if(index >= maxFrames || n < 4 || n > sourceLength || !isPowerOfTwo(n) || points < 2)
     return false;
   for(size_t i = 0; i < n; ++i)
-    work[i] = fabsf(samples[i]) <= MAX_SAMPLE ? samples[i] : 0.0f;
+    work[i] = sourceSample(samples[i]);
   buildIndex = index;
   buildLength = n;
   buildPoints = std::min((size_t)1 << (log2i(points + 1) - 1), fftLength / 2);
@@ -400,7 +407,7 @@ size_t MipWavetableOscillator::loadWav(const void* data, size_t bytes, size_t fr
         v = (int32_t)rd32(s) * (1.0f / 2147483648.0f);
       }
       // a NaN, inf or huge sample would leave the frame NaN
-      work[i] = fabsf(v) <= MAX_SAMPLE ? v : 0.0f;
+      work[i] = sourceSample(v);
     }
     build(f, frameLength);
   }

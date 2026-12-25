@@ -172,7 +172,9 @@ public:
   }
 
   float meanLut(float a, float b) const {
-    if(!(a == a && b == b)) // NaN: lut() holds it at the table's first point
+    // NaN: lut() holds it at the table's first point (under -ffast-math, where a == a is true, segment() takes it
+    // to an end)
+    if(!(a == a && b == b))
       return lut(a + b);
     float lo = a < b ? a : b, hi = a < b ? b : a;
     float ulo = position(lo), uhi = position(hi);
@@ -231,13 +233,12 @@ private:
     return (x + R) * invh;
   }
 
-  // -1 below -range, n - 1 above range, else the point below
+  // -1 below -range, n - 1 above range, else the point below; NaN -1 or n - 1 (fabs_below(): under -ffast-math a
+  // float compare can take NaN either way)
   int segment(float u) const {
-    if(!(u >= 0.0f)) // NaN too
-      return -1;
-    if(u >= (float)(n - 1))
-      return n - 1;
-    return (int)u;
+    if(fabs_below(u, (float)(n - 1)))
+      return u >= 0.0f ? (int)u : -1;
+    return u > 0.0f ? n - 1 : -1;
   }
 
   float lut(float x) const {

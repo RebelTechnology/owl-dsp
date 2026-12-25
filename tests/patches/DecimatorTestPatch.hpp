@@ -355,7 +355,7 @@ public:
           }
           float v = d.process(2 * r.next() - 1);
           peak = max(peak, fabsf(v));
-          finite = finite && isfinite(v);
+          finite = finite && finiteSample(v);
         }
         debugMessage("peak, mode", peak, (float)m);
         CHECK(finite);

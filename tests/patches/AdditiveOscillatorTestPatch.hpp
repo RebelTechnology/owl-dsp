@@ -350,6 +350,14 @@ public:
       CHECK(!bank->loadAnalysis(fractional, 5));
       CHECK(!bank->loadAnalysis(longData, 6));
       CHECK(!bank->loadAnalysis(nullptr, 0));
+      // and so are NaN and inf counts, times, ratios and amplitudes
+      for(float bad : {notANumber(), infinity()}){
+        for(int at = 0; at < 5; ++at){
+          float d[] = {1, 1, 0, 1, 1};
+          d[at] = bad;
+          CHECK(!bank->loadAnalysis(d, 5));
+        }
+      }
       CHECK(bank->getPartialCount() == 2);
       bank->clearAnalysis();
       CHECK(!bank->hasAnalysis());
@@ -439,18 +447,41 @@ public:
       AdditiveOscillator* a = AdditiveOscillator::create(SR, 8);
       a->setEnvelopeRate(1e8f);
       CHECK(a->getEnvelopeRate() <= AdditiveOscillator::MAX_ENVELOPE_RATE);
-      a->setEnvelopeRate(NAN);
+      a->setEnvelopeRate(notANumber());
       CHECK_EQUAL(a->getEnvelopeRate(), 0.0f);
       float out[64], fm[16];
       for(size_t i = 0; i < 64; ++i)
-        out[i] = NAN;
+        out[i] = notANumber();
       for(size_t i = 0; i < 16; ++i)
         fm[i] = 0;
       a->generate(FloatArray(out, 64), FloatArray(fm, 16));
       bool finite = true;
       for(size_t i = 0; i < 64; ++i)
-        finite = finite && isfinite(out[i]);
+        finite = finite && finiteSample(out[i]);
       CHECK(finite);
+      // a NaN or inf frequency culls the partials: silence, then they sound at a valid one
+      for(float bad : {notANumber(), infinity()}){
+        a->setPartialCount(4);
+        for(size_t k = 0; k < 4; ++k)
+          a->setPartial(k, k + 1, 0.25f);
+        a->setFrequency(bad);
+        a->generate(FloatArray(out, 64));
+        finite = true;
+        for(size_t i = 0; i < 64; ++i)
+          finite = finite && finiteSample(out[i]);
+        a->setFrequency(500);
+        float peak = 0;
+        for(int b = 0; b < 20; ++b){
+          a->generate(FloatArray(out, 64));
+          for(size_t i = 0; i < 64; ++i){
+            finite = finite && finiteSample(out[i]);
+            peak = max(peak, fabsf(out[i]));
+          }
+        }
+        debugMessage("NaN or inf frequency, then 500 Hz: peak", peak);
+        CHECK(finite);
+        CHECK(peak > 0.01f);
+      }
       AdditiveOscillator::destroy(a);
       AdditiveOscillator* none = AdditiveOscillator::create(SR, 0);
       CHECK_EQUAL(none->getPhase(), 0.0f);

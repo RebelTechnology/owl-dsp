@@ -21,8 +21,8 @@ public:
       TEST("one size out: exact, as fmodf");
       for(int i = 0; i < 10000; ++i){
         float size = 1 + randf() * 1000;
-        float x = randf() * size;
-        CHECK_EQUAL(wrapf(x + size, size), fmodf(x + size, size));
+        float x = opaque(randf() * size + size);
+        CHECK_EQUAL(wrapf(x, size), fmodf(x, size));
         float y = -randf() * size;
         CHECK_EQUAL(wrapf(y, size), fmodf(y + size, size));
       }

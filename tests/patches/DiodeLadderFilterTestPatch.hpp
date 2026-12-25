@@ -315,7 +315,7 @@ public:
         float peak = 0;
         bool finite = true;
         for(size_t i = 0; i < N; ++i){
-          finite = finite && isfinite(y[i]);
+          finite = finite && finiteSample(y[i]);
           peak = max(peak, fabsf(y[i]));
         }
         CHECK(finite);

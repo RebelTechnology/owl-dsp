@@ -166,7 +166,7 @@ public:
 	float peak = 0;
 	for(int i=0; i<48000; ++i){
 	  float s = aa->generate();
-	  finite = finite && isfinite(s);
+	  finite = finite && finiteSample(s);
 	  peak = max(peak, fabsf(s));
 	}
 	CHECK(finite);

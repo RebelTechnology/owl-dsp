@@ -1,6 +1,7 @@
 #ifndef __VelvetNoise_h__
 #define __VelvetNoise_h__
 
+#include <float.h>
 #include <stdint.h>
 #include <string.h>
 #include <cmath>
@@ -380,7 +381,7 @@ public:
    * path, in filters (0: strictly by time; default 0.5)
    */
   void setSpread(float value){
-    spread = value > 0 ? std::min(value, (float)MAX_FILTERS) : 0.0f; // NaN takes 0
+    spread = fabs_below(value, FLT_MAX) && value > 0 ? std::min(value, (float)MAX_FILTERS) : 0.0f; // NaN, inf take 0
     update();
   }
   float getSpread() const {

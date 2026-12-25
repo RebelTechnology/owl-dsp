@@ -400,7 +400,7 @@ public:
     for(int b = 0; b < 1000; ++b){
       saw->generate(FloatArray(buf, BLOCK));
       for(size_t i = 0; i < BLOCK; ++i)
-        finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 4;
+        finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 4;
     }
     CHECK(finite);
     for(int k = 0; k < SupersawOscillator::VOICES; ++k)
@@ -772,7 +772,7 @@ public:
     for(int k = 0; k < 1000; ++k){
       saw->generate(FloatArray(buf, BLOCK));
       for(size_t i = 0; i < BLOCK; ++i)
-        finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 4;
+        finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 4;
     }
     CHECK(finite);
     for(int k = 0; k < SupersawOscillator::MAX_VOICES; ++k)
@@ -794,12 +794,12 @@ public:
     for(int k = 0; k < 200; ++k){
       saw->generate(FloatArray(buf, BLOCK));
       for(size_t i = 0; i < BLOCK; ++i)
-        finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 4;
+        finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 4;
     }
     saw->setFrequency(440);
     for(int i = 0; i < 48000; ++i){
       float y = saw->generate(-2.0f);
-      finite = finite && isfinite(y) && fabsf(y) < 4;
+      finite = finite && finiteSample(y) && fabsf(y) < 4;
     }
     CHECK(finite);
     SupersawOscillator::destroy(saw);
@@ -809,7 +809,7 @@ public:
     saw->generate(FloatArray(buf, BLOCK));
     finite = true;
     for(size_t i = 0; i < BLOCK; ++i)
-      finite = finite && isfinite(buf[i]);
+      finite = finite && finiteSample(buf[i]);
     CHECK(finite);
     SupersawOscillator::destroy(saw);
   }

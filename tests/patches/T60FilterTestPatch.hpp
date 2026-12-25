@@ -238,7 +238,7 @@ public:
       float frozen[BANDS];
       for(size_t k = 0; k < BANDS; ++k)
         frozen[k] = INFINITY;
-      CHECK(isinf(ThreeBandT60Filter::interpolateT60(frozen, 700)));
+      CHECK(infiniteSample(ThreeBandT60Filter::interpolateT60(frozen, 700)));
       frozen[5] = 2.0f;
       // half the loss of a 2 s band: 4 s
       CHECK_CLOSE(ThreeBandT60Filter::interpolateT60(frozen, 1000 * sqrtf(2)), 4.0f, 1e-4f);
@@ -313,6 +313,30 @@ public:
       TwoStageT60Filter::destroy(f);
     }
     {
+      TEST("two-stage: a fit that diverges keeps finite gains");
+      // bands from 4 ms to all but frozen, unlimited: the fit's gains reach thousands of dB or NaN, which
+      // commit() drops for the shelf alone
+      const float t60s[2][BANDS] = {
+        {0.0509906933f, 1e30f, 2223.59937f, 1e30f, 1e30f, 2752.60864f, 231.594894f, 0.0539921708f, 0.00395749696f,
+         0.0266861971f},
+        {1e30f, 221.779114f, 0.48275131f, 0.000816387124f, 0.0531708561f, 0.136737496f, 307.41452f, 20.0383663f,
+         94.2182388f, 0.0275522135f}};
+      const float delays[2] = {2296.83716f, 22.4967098f};
+      for(int i = 0; i < 2; ++i){
+        TwoStageT60Filter* f = TwoStageT60Filter::create(SR, delays[i], t60s[i]);
+        f->setLimit(false);
+        bool finite = true;
+        for(size_t k = 0; k < BANDS; ++k)
+          finite = finite && fabs_below(f->getBandGains()[k], 121.0f);
+        for(float hz : {31.25f, 250.0f, 1000.0f, 8000.0f, 16000.0f})
+          finite = finite && finiteSample(f->getMagnitude(hz));
+        CHECK(finite);
+        f->setCrossover(notANumber()); // NaN takes 10 Hz
+        CHECK_EQUAL(f->getCrossover(), 10.0f);
+        TwoStageT60Filter::destroy(f);
+      }
+    }
+    {
       TEST("two-stage: no gain above 0 dB between band centres, near-infinite bands");
       // five octaves frozen and five at 2 s, both ways round, at FDN<8>'s
       // default delays: unlimited, the sections overshoot to +0.11 dB near
@@ -330,7 +354,7 @@ public:
             peak = max(peak, magTwoStage(f, hz));
           for(size_t k = 0; k < BANDS; ++k){
             const double m = magTwoStage(f, T60Filter::getBandFrequency(k));
-            if(isinf(t60[k]))
+            if(infiniteSample(t60[k]))
               infLoss = max<double>(infLoss, -20 * log10(m));
             else
               finite = max(finite, t60Error(m, t60[k], delay));

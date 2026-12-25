@@ -29,7 +29,8 @@ Native, in this repo:
     make test                         # all tests
     make test TESTS=FloatArrayTest    # some
     CFLAGS="-fsanitize=address,undefined -g" CXXFLAGS="-fsanitize=address,undefined -g" make test BUILD=build/sanitize
-    # flags go in the environment: on the make line they replace the Makefile's own
+    CFLAGS="-O3 -ffast-math" CXXFLAGS="-O3 -ffast-math" make test BUILD=build/fastmath    # as the devices build
+    # flags go in the environment, after the Makefile's own: on the make line they replace them
     make TARGET=web                   # the web build compiles
 
 The tests don't track header dependencies: after editing a header, `make clean` (or delete
@@ -42,7 +43,7 @@ On hardware, from an OwlProgram checkout with this branch in `Libraries/owl-dsp`
 A passing test plays a sine; a failing one plays noise and shows the failed check and "Tests failed" as the patch's
 message. In OwlProgram, `make tests` and `make check` also build and run every patch against the library.
 
-CI runs GCC, clang with libc++, the sanitizers and the web build on every PR.
+CI runs GCC, clang with libc++, the sanitizers, -O3 -ffast-math and the web build on every PR.
 
 ## HISTORY.md
 

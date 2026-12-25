@@ -1,3 +1,4 @@
+#include <float.h>
 #include "T60Filter.h"
 #include "DspHelpers.h"
 
@@ -561,14 +562,16 @@ void TwoStageT60Filter::limitEnd(Design& d){
     finite = finite && std::isfinite(d.gains[k]);
   if(finite && d.lowest <= LIMIT_DB)
     return;
-  float v[BANDS], err = finite ? 0 : INFINITY;
+  float v[BANDS], err = 0;
   for(size_t k = 0; k < BANDS && finite; ++k)
     v[k] = v2(d.gains[k]);
+  // a NaN or inf error counts as the worst: fabs_below(), as under -ffast-math a max can drop NaN
   for(size_t i = 0; i < BANDS && finite; ++i){
     float e = fabsf(responseDb(d, bandG[i] * bandG[i], v) - d.lowest - d.target[i]);
-    err = e <= err ? err : e; // a NaN error counts as the worst
+    finite = fabs_below(e, FLT_MAX);
+    err = std::max(err, e);
   }
-  if(err < d.shelfOnly){
+  if(finite && err < d.shelfOnly){
     const float scale = exp10f(-d.lowest / 20.0f);
     d.shelf[0] *= scale;
     d.shelf[1] *= scale;
@@ -699,10 +702,11 @@ void TwoStageT60Filter::commit(const Design& d, bool snap){
   memcpy(shelfTgt, d.shelf, sizeof(shelfTgt));
   memcpy(bandGains, d.gains, sizeof(bandGains));
   // a fit that diverged (bands far more than 60 dB a pass apart, limited or not: gains of thousands of dB,
-  // or NaN) leaves the shelf alone
+  // or NaN) leaves the shelf alone; |g| <= MAX_BAND_DB on the bits, as under -ffast-math a float compare can let
+  // NaN through
   bool sane = true;
   for(size_t k = 0; k < BANDS; ++k)
-    sane = sane && fabsf(bandGains[k]) <= MAX_BAND_DB; // false for NaN too
+    sane = sane && fabs_below(bandGains[k], nextafterf(MAX_BAND_DB, FLT_MAX));
   if(!sane)
     memset(bandGains, 0, sizeof(bandGains));
   for(size_t k = 0; k < BANDS; ++k)

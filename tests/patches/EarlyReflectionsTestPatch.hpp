@@ -329,6 +329,35 @@ public:
     return ok;
   }
 
+  /**
+   * Output c's pattern is the n taps t, g, exactly. Under -ffast-math a time
+   * may be an ulp off (a divide by a reciprocal), which can swap taps of
+   * equal time: there each tap matches an unused one within 1e-6
+   */
+  static bool sameTaps(EarlyReflections* e, size_t c, const float* t, const float* g, size_t n){
+    if(e->getPatternCount(c) != n)
+      return false;
+    bool ok = true;
+#ifdef __FAST_MATH__
+    bool* used = new bool[n];
+    memset(used, 0, n * sizeof(bool));
+    for(size_t m = 0; m < n && ok; ++m){
+      const float tm = e->getPatternTime(c, m), gm = e->getPatternGain(c, m);
+      size_t q = 0;
+      while(q < n && (used[q] || fabsf(t[q] - tm) > 1e-6f * t[q] || fabsf(g[q] - gm) > 1e-6f * fabsf(g[q])))
+        ++q;
+      ok = q < n;
+      if(ok)
+        used[q] = true;
+    }
+    delete[] used;
+#else
+    for(size_t m = 0; m < n; ++m)
+      ok = ok && e->getPatternTime(c, m) == t[m] && e->getPatternGain(c, m) == g[m];
+#endif
+    return ok;
+  }
+
   void testWalls(){
     TEST("EarlyReflections walls: every wall alike gives the taps of one coefficient exactly");
     const size_t cap = 2048;
@@ -357,9 +386,7 @@ public:
               e->setRoom(room);
               for(size_t c = 0; c < 2; ++c){
                 size_t n = uniformRoom(room, beta, c, 2, 0.15f, t, g, e->getMaxTaps());
-                same = same && e->getPatternCount(c) == n;
-                for(size_t m = 0; m < n && m < e->getPatternCount(c); ++m)
-                  same = same && e->getPatternTime(c, m) == t[m] && e->getPatternGain(c, m) == g[m];
+                same = same && sameTaps(e, c, t, g, n);
                 checked += n;
               }
             }
@@ -566,6 +593,16 @@ public:
     CHECK(er->getPatternTime(0, 50) != t0);
     er->scatter(500, 0.15f, EarlyReflections::DECAY, 0.5f, 10);
     CHECK_EQUAL((float)er->getPatternCount(0), 128.0f);
+    // an infinite or NaN T60 is flat: every gain +-1 / sqrt(count)
+    for(float t60 : {infinity(), notANumber()}){
+      er->scatter(100, 0.15f, EarlyReflections::DECAY, t60, 9);
+      bool flat = true;
+      for(size_t m = 0; m < 100; ++m){
+        float g = er->getPatternGain(0, m);
+        flat = flat && finiteSample(g) && fabsf(fabsf(g) - 0.1f) < 1e-6f;
+      }
+      CHECK(flat);
+    }
     EarlyReflections::destroy(er);
   }
 

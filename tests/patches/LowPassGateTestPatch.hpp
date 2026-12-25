@@ -280,7 +280,7 @@ public:
           }
           z.process(x, y, cv, 32);
           for(int i = 0; i < 32; ++i){
-            finite = finite && std::isfinite(y[i]);
+            finite = finite && finiteSample(y[i]);
             peak = max(peak, fabsf(y[i]));
           }
         }
@@ -461,7 +461,7 @@ public:
             z.ping(1);
           z.process(x, y, cv, 32);
           for(int i = 0; i < 32; ++i){
-            finite = finite && std::isfinite(y[i]);
+            finite = finite && finiteSample(y[i]);
             peak = max(peak, fabsf(y[i]));
           }
         }

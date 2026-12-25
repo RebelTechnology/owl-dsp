@@ -203,8 +203,11 @@ public:
       Lcg r;
       for(int i = 0; i < 100000; ++i){
         float a = 24 * r.next() - 12, b = a + (r.next() - 0.5f) * (i & 1 ? 0.01f : 8.0f);
-        odd = odd && BuchlaWavefolder::fold(-a) == -BuchlaWavefolder::fold(a);
-        oddMean = oddMean && BuchlaWavefolder::foldMean(-a, -b) == -BuchlaWavefolder::foldMean(a, b);
+        // exact by the order of the sums, which -ffast-math may change: there within a bit of the terms (up to 80)
+        float y = BuchlaWavefolder::fold(a), ny = BuchlaWavefolder::fold(-a);
+        float m = BuchlaWavefolder::foldMean(a, b), nm = BuchlaWavefolder::foldMean(-a, -b);
+        odd = odd && (ny == -y || fastMathClose(ny, -y, 1e-5f));
+        oddMean = oddMean && (nm == -m || fastMathClose(nm, -m, 1e-5f));
       }
       CHECK(odd);
       CHECK(oddMean);
@@ -312,7 +315,8 @@ public:
         worst = std::max(worst, e);
         if(fabsf(s1) < 1e-3f && fabsf(s2) < 1e-3f)
           worstShort = std::max(worstShort, e);
-        odd = odd && BuchlaWavefolder::foldMean2(-a, -b, -c) == -BuchlaWavefolder::foldMean2(a, b, c);
+        float m = BuchlaWavefolder::foldMean2(a, b, c), nm = BuchlaWavefolder::foldMean2(-a, -b, -c);
+        odd = odd && (nm == -m || fastMathClose(nm, -m, 1e-5f));
       }
       debugMessage("second-order mean error, all and short", worst, worstShort);
       CHECK(worst < 5e-5f);
@@ -449,7 +453,7 @@ public:
         for(int n = 0; n < 48000; ++n){
           float y = f.process((r.next() - 0.5f) * 2.0f);
           peak = std::max(peak, fabsf(y));
-          finite = finite && isfinite(y);
+          finite = finite && finiteSample(y);
         }
         debugMessage("peak at drive 10.4", peak);
         CHECK(finite);

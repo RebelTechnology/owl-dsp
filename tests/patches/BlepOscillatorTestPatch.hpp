@@ -22,6 +22,9 @@ class BlepOscillatorTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   static constexpr int M = 1024;
+  // the paths' bits apart under -ffast-math: they round the phase differently, a bit at a time, and the running
+  // phase carries it on, to an edge a fraction of a sample apart
+  static constexpr float FAST_MATH_DIFF = 0.03f;
 
   struct Case {
     BlepOscillator::Waveform wave;
@@ -317,7 +320,7 @@ public:
                   o->getSamples(FloatArray(y, n), FloatArray(fm, n));
               }
               for(size_t i = 0; i < n; ++i)
-                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
+                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0 && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
               total += n;
             }
             BlepOscillator::destroy(a);
@@ -392,7 +395,7 @@ public:
                   o->getSamples(FloatArray(y, n), FloatArray(fm, n));
               }
               for(size_t i = 0; i < n; ++i)
-                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
+                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0 && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
               total += n;
             }
             BlepOscillator::destroy(a);
@@ -449,7 +452,7 @@ public:
                 wrong += fused;
                 ++declined;
                 for(size_t i = 0; i < n; ++i)
-                  differ += ya[i] != yb[i];
+                  differ += ya[i] != yb[i] && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
                 a->generate(FloatArray(tmp, n));
                 for(size_t i = 0; i < n; ++i)
                   ya[i] += (g + d * (i + 1)) * tmp[i];
@@ -458,7 +461,7 @@ public:
               for(size_t i = 0; i < n; ++i)
                 yb[i] += (g + d * (i + 1)) * tmp[i];
               for(size_t i = 0; i < n; ++i)
-                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
+                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0 && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
               total += n;
             }
             BlepOscillator::destroy(a);

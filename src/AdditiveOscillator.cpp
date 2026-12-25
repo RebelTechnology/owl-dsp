@@ -85,7 +85,7 @@ void AdditiveOscillator::render(float* out, size_t n, float scale){
       f = freq * scale * r;
       target = p.gain * a;
     }
-    bool culled = !(fabsf(f) < lim);
+    bool culled = !fabs_below(f, lim); // NaN and inf too, which under -ffast-math a float compare can let through
     if(culled)
       target = 0;
     if(snap)
@@ -244,7 +244,7 @@ bool AdditiveOscillator::loadAnalysis(const float* data, size_t len){
     const float* e = data + at;
     for(size_t i = 0; i < pts; ++i){
       float tm = e[3 * i], r = e[3 * i + 1], a = e[3 * i + 2];
-      if(!(fabsf(tm) < 1e30f && fabsf(r) < 1e30f && fabsf(a) < 1e30f))
+      if(!(fabs_below(tm, 1e30f) && fabs_below(r, 1e30f) && fabs_below(a, 1e30f)))
         return false;
       if(i > 0 && !(tm >= e[3 * i - 3]))
         return false;

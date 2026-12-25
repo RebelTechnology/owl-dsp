@@ -43,7 +43,7 @@ public:
 	  b->generate(block);
 	  for(size_t i=0; i<blocksize; ++i){
 	    float s = a->generate();
-	    if(isnan(s) || isnan(block[i]))
+	    if(!finiteSample(s) || !finiteSample(block[i]))
 	      nans++;
 	    maxdiff = max(maxdiff, abs(s - block[i]));
 	    lo = min(lo, block[i]);
@@ -98,7 +98,7 @@ public:
       size_t nans = 0;
       for(size_t i=0; i<3*N; ++i){
 	float s = osc->generate();
-	if(isnan(s))
+	if(!finiteSample(s))
 	  nans++;
 	hi = max(hi, s);
       }

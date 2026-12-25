@@ -218,7 +218,8 @@ public:
       inplace->process(*io, *io);
       for(size_t i = 0; i < N; ++i)
         for(size_t n = 0; n < LEN; ++n)
-          differ += (out->getSamples(i)[n] != y[i][n]) + (io->getSamples(i)[n] != y[i][n]);
+          differ += (out->getSamples(i)[n] != y[i][n] && !fastMathClose(out->getSamples(i)[n], y[i][n], 2e-6f))
+            + (io->getSamples(i)[n] != y[i][n] && !fastMathClose(io->getSamples(i)[n], y[i][n], 2e-6f));
       for(size_t i = 0; i < N + 1; ++i)
         for(size_t n = i < N ? LEN : 0; n < LEN + 5; ++n)
           touched += out->getSamples(i)[n] != MARK;
@@ -630,7 +631,7 @@ public:
         for(size_t n = 0; n < LEN; ++n){
           b.process(frames[n], frames[n]);
           for(size_t i = 0; i < 8; ++i)
-            same = same && frames[n][i] == buf[i][n];
+            same = same && (frames[n][i] == buf[i][n] || fastMathClose(frames[n][i], buf[i][n], 2e-6f));
         }
       }
       CHECK(same);

@@ -1,6 +1,7 @@
 #ifndef __ZdfLadder_h__
 #define __ZdfLadder_h__
 
+#include <float.h>
 #include <string.h>
 #include "owlmath.h"
 #include "SignalProcessor.h"
@@ -200,7 +201,8 @@ public:
 
   /** Gain into the saturation, 0.01 to MAX_DRIVE; the output is scaled back */
   void setDrive(float d){
-    drive = std::min(std::max(d, 0.01f), MAX_DRIVE); // NaN to MAX_DRIVE
+    // NaN to MAX_DRIVE: std::max() and std::min() can each pass NaN through
+    drive = fabs_below(d, FLT_MAX) ? std::min(std::max(d, 0.01f), MAX_DRIVE) : MAX_DRIVE;
     invDrive = 1.0f / drive;
     satDrive = drive * (1.0f / SAT_LIMIT);
   }
@@ -279,8 +281,9 @@ public:
    * inf or NaN
    */
   void guard(float* output, size_t len){
-    float m = std::max(std::max(fabsf(s[0]), fabsf(s[1])), std::max(fabsf(s[2]), fabsf(s[3])));
-    if(!(m < STATE_LIMIT)){
+    // fabs_below(): under -ffast-math a float compare can let NaN through
+    if(!(fabs_below(s[0], STATE_LIMIT) && fabs_below(s[1], STATE_LIMIT) && fabs_below(s[2], STATE_LIMIT) &&
+         fabs_below(s[3], STATE_LIMIT))){
       reset();
       memset(output, 0, len * sizeof(float));
     }
@@ -299,7 +302,7 @@ public:
     case HQ_2X: y = tick<HQ_2X>(x, g, k); break;
     default: y = tick<HQ_2X_HOLD>(x, g, k); break;
     }
-    if(!(fabsf(y) < STATE_LIMIT)){ // as guard(), per sample
+    if(!fabs_below(y, STATE_LIMIT)){ // as guard(), per sample
       reset();
       y = 0;
     }

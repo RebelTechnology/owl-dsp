@@ -265,7 +265,8 @@ public:
       CHECK_EQUAL(g.getGain(), 1.0f);
       CHECK_EQUAL(g.process(0.1f), 0.1f);
       // a NaN input does not leave the limiter off
-      g.process(NAN);
+      g.process(notANumber());
+      CHECK(finiteSample(g.getGain()));
       for(int n = 0; n < 1000; ++n)
         g.process(0.9f);
       CHECK(g.getGain() < 0.5f);

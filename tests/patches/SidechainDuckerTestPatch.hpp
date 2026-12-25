@@ -127,9 +127,11 @@ public:
         ref[i] = a.process(sc[i], wet[i]);
       b.process(sc, wet, out, N);
       c.gains(sc, g, N);
+      // under -ffast-math the forms may round a product differently: there within 4 ulps of 1
+      auto eq = [](float x, float y){ return x == y || fastMathClose(x, y, 4 * FLT_EPSILON); };
       bool same = true;
       for(size_t i = 0; i < N; ++i)
-        same = same && out[i] == ref[i] && wet[i] * g[i] == ref[i];
+        same = same && eq(out[i], ref[i]) && eq(wet[i] * g[i], ref[i]);
       CHECK(same);
       for(size_t i = 0; i < N; ++i){
         float k = s.gain(max(fabsf(sc[i]), fabsf(scR[i])));
@@ -141,7 +143,7 @@ public:
       t.process(sc, scR, l, r, N);
       same = true;
       for(size_t i = 0; i < N; ++i)
-        same = same && l[i] == ref[i] && r[i] == refR[i];
+        same = same && eq(l[i], ref[i]) && eq(r[i], refR[i]);
       CHECK(same);
       // FloatArray form, in place
       SidechainDucker u(SR);
@@ -150,7 +152,7 @@ public:
       u.process(FloatArray(sc, N), FloatArray(l, N), FloatArray(l, N));
       same = true;
       for(size_t i = 0; i < N; ++i)
-        same = same && l[i] == out[i];
+        same = same && eq(l[i], out[i]);
       CHECK(same);
     }
     {
@@ -218,12 +220,13 @@ public:
       bool finite = true;
       for(int n = 0; n < 48000; ++n){
         float y = d.process((n & 1 ? 1e30f : 1e-30f) * rng.nextBipolar(), 1.0f);
-        finite = finite && y == y && y > 0.0f && y <= 1.0f;
+        finite = finite && finiteSample(y) && y > 0.0f && y <= 1.0f;
       }
       CHECK(finite);
       // a NaN sidechain sample flushes, it does not hold the gain at NaN
       SidechainDucker q(SR);
-      q.gain(NAN);
+      q.gain(notANumber());
+      CHECK(finiteSample(q.getEnvelope()) && finiteSample(q.getGain()));
       for(int n = 0; n < 60 * SR; ++n)
         q.gain(0.0f);
       CHECK_EQUAL(q.getGain(), 1.0f);

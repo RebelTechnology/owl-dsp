@@ -319,7 +319,7 @@ public:
         x[i] = rng.uniform(-0.1f, 0.1f);
       f->process(x, y, 32);
       for(size_t i = 0; i < 32; ++i)
-        peak = isfinite(y[i]) ? max(peak, fabsf(y[i])) : INFINITY;
+        peak = finiteSample(y[i]) ? max(peak, fabsf(y[i])) : FLT_MAX;
     }
     return peak;
   }
@@ -341,7 +341,7 @@ public:
       const float a = noisePeak(plain, mode == 2);
       const float b = noisePeak(f, mode == 2);
       debugMessage("velvet bounded mode, peak without, with", (float)mode, a, b);
-      CHECK(isfinite(b));
+      CHECK(finiteSample(b));
       CHECK(b < 20.0f);
       ModulatedFDN<16>::destroy(plain);
       ModulatedFDN<16>::destroy(f);

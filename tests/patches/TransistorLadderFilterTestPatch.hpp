@@ -336,8 +336,11 @@ public:
           for(int i = 0; i < 32; ++i)
             in[i] = rng.nextBipolar();
           a.process(in, out, 32);
-          for(int i = 0; i < 32; ++i)
-            same = same && out[i] == b.process(in[i]);
+          for(int i = 0; i < 32; ++i){
+            // under -ffast-math the block loop may contract or reorder: there within 1e-6 (5 ulps seen)
+            const float y = b.process(in[i]);
+            same = same && (out[i] == y || fastMathClose(out[i], y, 1e-6f));
+          }
         }
         CHECK(same);
       }
@@ -376,7 +379,7 @@ public:
         float peak = 0;
         for(int i = 0; i < 10 * (int)SR; ++i){
           float y = z.process(i < 24000 ? rng.nextBipolar() : 0.0f);
-          finite = finite && std::isfinite(y);
+          finite = finite && finiteSample(y);
           peak = max(peak, fabsf(y));
         }
         debugMessage("loud noise peak", peak);
@@ -398,6 +401,11 @@ public:
           z.setDrive(d);
           z.reset();
           CHECK(z.getDrive() <= TransistorLadderFilter::MAX_DRIVE);
+          if(d == 30.0f){
+            z.setDrive(notANumber()); // NaN to MAX_DRIVE
+            CHECK_EQUAL(z.getDrive(), TransistorLadderFilter::MAX_DRIVE);
+            z.setDrive(d);
+          }
           RandomSource rng(7);
           float in[64], out[64];
           bool finite = true;
@@ -407,7 +415,7 @@ public:
               in[i] = b < 2 * (int)SR / 64 ? rng.nextBipolar() : 0.0f;
             z.process(in, out, 64);
             for(int i = 0; i < 64; ++i){
-              finite = finite && std::isfinite(out[i]);
+              finite = finite && finiteSample(out[i]);
               if(b == 3 * (int)SR / 64 - 1)
                 tail = max(tail, fabsf(out[i]));
             }
@@ -415,6 +423,39 @@ public:
           debugMessage("extreme drive, mode, drive, tail peak", (float)m, d, tail);
           CHECK(finite);
           CHECK(tail < 10.0f);
+        }
+      }
+    }
+    {
+      TEST("a NaN or inf input sample: a dropout, then the filter sounds");
+      for(int m = 0; m < MODES; ++m){
+        for(int block = 0; block < 2; ++block){
+          for(float bad : {notANumber(), infinity()}){
+            TransistorLadderFilter z(SR);
+            setUp(z, m);
+            z.setCutoff(2000);
+            z.setResonance(0.5f);
+            float in[64], out[64];
+            bool finite = true;
+            float peak = 0;
+            for(int b = 0; b < 8; ++b){
+              for(int i = 0; i < 64; ++i)
+                in[i] = b == 1 && i == 10 ? bad : 0.5f * sinf((b * 64 + i) * 0.2f);
+              if(block){
+                z.process(in, out, 64);
+              }else{
+                for(int i = 0; i < 64; ++i)
+                  out[i] = z.process(in[i]);
+              }
+              for(int i = 0; i < 64; ++i){
+                finite = finite && finiteSample(out[i]);
+                if(b == 7)
+                  peak = max(peak, fabsf(out[i]));
+              }
+            }
+            CHECK(finite);
+            CHECK(peak > 0.01f);
+          }
         }
       }
     }

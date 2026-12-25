@@ -649,7 +649,7 @@ public:
           osc->setPosition(p);
           render(osc, buf, 1024);
           for(size_t i = 0; i < 1024; ++i)
-            finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 1.5f;
+            finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 1.5f;
         }
       float mod[BLOCK];
       for(size_t i = 0; i < BLOCK; ++i)
@@ -658,7 +658,7 @@ public:
       for(int k = 0; k < 10; ++k){
         osc->generate(FloatArray(buf, BLOCK), FloatArray(mod, BLOCK));
         for(size_t i = 0; i < BLOCK; ++i)
-          finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 1.5f;
+          finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 1.5f;
       }
       CHECK(finite);
       osc->setPhase(float(M_PI));
@@ -673,7 +673,7 @@ public:
       MipWavetableOscillator::destroy(osc);
     }
     {
-      TEST("MipWavetableOscillator: frames never loaded are the sine; a NaN or huge source sample is 0");
+      TEST("MipWavetableOscillator: frames never loaded are the sine; a NaN, inf or huge source sample is 0");
       MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 4, 2048);
       osc->setFrameCount(4);
       osc->setFrequency(440);
@@ -687,9 +687,13 @@ public:
       }
       for(size_t i = 0; i < 256; ++i)
         src[i] = sinf(2 * float(M_PI) * i / 256);
-      src[10] = NAN;
+      src[10] = notANumber();
       src[20] = 3e38f;
+      src[30] = infinity();
       CHECK(osc->setFrame(1, src, 256));
+      // in steps, frame 2
+      CHECK(osc->beginFrame(2, src, 256));
+      while(osc->buildStep()){}
       // a 32-bit float WAV of one 256-sample frame with a NaN
       const size_t bytes = 44 + 256 * 4;
       uint8_t* wav = new uint8_t[bytes];
@@ -699,7 +703,7 @@ public:
       put(24, 48000, 4); put(28, 48000 * 4, 4); put(32, 4, 2); put(34, 32, 2);
       memcpy(wav + 36, "data", 4); put(40, 256 * 4, 4);
       for(size_t i = 0; i < 256; ++i){
-        float v = i == 7 ? NAN : src[i] == src[i] && fabsf(src[i]) <= 1 ? src[i] : 0;
+        float v = i == 7 ? notANumber() : i == 10 || i == 20 || i == 30 ? 0 : src[i];
         uint32_t u;
         memcpy(&u, &v, 4);
         put(44 + 4 * i, u, 4);
@@ -707,13 +711,21 @@ public:
       CHECK_EQUAL(osc->loadWav(wav, bytes, 256), 1);
       delete[] wav;
       bool finite = true;
-      for(float p : {0.0f, 1.0f}){
-        osc->setFrameCount(p ? 2 : 1);
-        osc->setPosition(p);
+      for(float p : {0.0f, 1.0f, 2.0f}){
+        osc->setFrameCount((size_t)p + 1);
+        osc->setPosition(p / 2);
         render(osc, buf, 4800);
         for(size_t i = 0; i < 4800; ++i)
-          finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 1.5f;
+          finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 1.5f;
       }
+      // load(), frames of a buffer
+      MipWavetableOscillator* loaded = MipWavetableOscillator::create(SR, 4, 2048);
+      CHECK_EQUAL(loaded->load(FloatArray(src, 256), 256), 1);
+      loaded->setFrequency(440);
+      render(loaded, buf, 4800);
+      for(size_t i = 0; i < 4800; ++i)
+        finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 1.5f;
+      MipWavetableOscillator::destroy(loaded);
       CHECK(finite);
       MipWavetableOscillator::destroy(osc);
     }

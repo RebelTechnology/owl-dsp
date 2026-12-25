@@ -544,7 +544,7 @@ public:
             osc->setPosition(a);
             render(osc, buf, 1024);
             for(size_t i = 0; i < 1024; ++i)
-              finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 2.0f;
+              finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 2.0f;
           }
         float mod[BLOCK];
         for(size_t i = 0; i < BLOCK; ++i)
@@ -554,7 +554,7 @@ public:
         for(int k = 0; k < 10; ++k){
           osc->generate(FloatArray(buf, BLOCK), FloatArray(mod, BLOCK));
           for(size_t i = 0; i < BLOCK; ++i)
-            finite = finite && isfinite(buf[i]) && fabsf(buf[i]) < 2.0f;
+            finite = finite && finiteSample(buf[i]) && fabsf(buf[i]) < 2.0f;
         }
         WavetableWarpOscillator::destroy(osc);
       }

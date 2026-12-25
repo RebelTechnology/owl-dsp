@@ -375,7 +375,8 @@ public:
         bool same = true;
         for(int i = 0; i < 1000; ++i){
           float x = sinf(i * 0.3f);
-          same = same && a.process(x) == b.process(x);
+          float ya = a.process(x), yb = b.process(x);
+          same = same && (ya == yb || fastMathClose(ya, yb, 1e-6f));
         }
         CHECK(same);
       }
@@ -396,7 +397,7 @@ public:
         float peak = 0;
         for(int i = 0; i < 10 * (int)SR; ++i){
           float y = z.process(i < 24000 ? rng.nextBipolar() : 0.0f);
-          finite = finite && std::isfinite(y);
+          finite = finite && finiteSample(y);
           peak = max(peak, fabsf(y));
         }
         debugMessage("loud noise peak", peak);

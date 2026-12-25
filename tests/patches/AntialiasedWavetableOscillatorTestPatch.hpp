@@ -245,7 +245,7 @@ public:
         float diff = 0;
         for(size_t i = 0; i < N; ++i)
           diff = max(diff, fabsf(single[i] - render[i]));
-        CHECK_EQUAL(diff, 0.0f);
+        CHECK(diff == 0 || fastMathClose(diff, 0, 1e-6f));
         FloatArray::destroy(table);
       }
       FloatArray::destroy(single);
@@ -277,7 +277,7 @@ public:
         float diff = 0;
         for(size_t i = 0; i < N; ++i)
           diff = max(diff, fabsf(single[i] - render[i]));
-        CHECK_EQUAL(diff, 0.0f);
+        CHECK(diff == 0 || fastMathClose(diff, 0, 1e-6f));
         // silent above fs/2, and heard again below it
         size_t silent = 0, heard = 0;
         for(size_t i = 0; i < N; ++i){

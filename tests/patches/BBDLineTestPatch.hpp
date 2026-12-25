@@ -143,7 +143,7 @@ public:
         float y = 0;
         for(int i = 0; i < 64; ++i)
           y = b->process(1.0f);
-        CHECK(isfinite(y));
+        CHECK(finiteSample(y));
         BBDLine::destroy(b);
       }
     }

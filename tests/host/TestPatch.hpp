@@ -68,6 +68,42 @@ public:
     pass();
     return true;
   }
+  /* Under -ffast-math the compiler may contract, reassociate or vectorise two paths to one result each its own way:
+   * there a and b within tol also pass a bit-exact compare. False in the normal build */
+  static bool fastMathClose(float a, float b, float tol){
+#ifdef __FAST_MATH__
+    return fabsf(a - b) <= tol;
+#else
+    return false;
+#endif
+  }
+  /* x, rounded to a float the compiler can't see through: under -ffast-math it may fold an input's rounding into
+   * the expression that uses it, where a reference (fmodf, double) gets the rounded input */
+  static float opaque(float x){
+    volatile float v = x;
+    return v;
+  }
+  /* NaN and inf the compiler can't see as constants, which -ffast-math may fold, and the checks on them with it */
+  static float notANumber(){
+    volatile float x = NAN;
+    return x;
+  }
+  static float infinity(){
+    volatile float x = INFINITY;
+    return x;
+  }
+  /* false for NaN and inf: under -ffast-math isfinite() folds to true, where fabs_below() tests the bits */
+  static bool finiteSample(float x){
+    return fabs_below(x, FLT_MAX);
+  }
+  /* +inf or -inf: under -ffast-math isinf() folds to false, and clang folds a test for inf's bits too, unless they
+   * pass through a volatile */
+  static bool infiniteSample(float x){
+    uint32_t t;
+    __builtin_memcpy(&t, &x, sizeof(t));
+    volatile uint32_t a = t;
+    return (a & 0x7fffffffu) == 0x7f800000u;
+  }
   TestPatch(): success(true), passed(0), failed(0), errormessage((char*)DEFAULT_MESSAGE){}
   virtual ~TestPatch(){}
   /* what OwlProgram's harness gives a test patch: its sample rate and block size */

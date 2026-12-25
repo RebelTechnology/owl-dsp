@@ -170,7 +170,13 @@ public:
         x[i] = rng.uniform(-1, 1);
       a->process(x, ya, 32);
       b->process(x, yb, 32);
+#ifdef __FAST_MATH__
+      // two FDNs of one design may round apart under -ffast-math (2 ulps seen at N = 16)
+      for(size_t i = 0; i < 32; ++i)
+        same = same && fastMathClose(ya[i], yb[i], 1e-6f);
+#else
       same = same && memcmp(ya, yb, sizeof(ya)) == 0;
+#endif
     }
     return same;
   }
