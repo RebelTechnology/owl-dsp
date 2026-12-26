@@ -128,6 +128,12 @@ private:
   size_t pending;
 
   /** H, the fs input history down() keeps: the kernel's reach at the lowest ratio */
+  /** r within [lo, 1], for 0 < lo <= 1; NaN to an end (on the bits: the ratio sets read positions and the minimum the
+   * history's length, and under -ffast-math a float compare can let NaN through) */
+  static float clampRatio(float r, float lo){
+    return fabs_below(r, 1.0f) ? std::max(r, lo) : r > 0 ? 1.0f : lo;
+  }
+
   static size_t pastFor(size_t taps, float minRatio){
     return (size_t)ceilf((taps + 1)/minRatio) + 2;
   }
@@ -251,7 +257,7 @@ public:
   static RateChanger* create(size_t blocksize, float minRatio = default_min_ratio,
                              size_t taps = default_taps, float stopband = default_stopband,
                              size_t channels = 1){
-    minRatio = std::clamp(minRatio, 1.0f/64, 1.0f);
+    minRatio = clampRatio(minRatio, 1.0f/64);
     taps = std::max(taps & ~(size_t)1, (size_t)4);
     channels = std::max(channels, (size_t)1);
     size_t past = pastFor(taps, minRatio);
@@ -283,7 +289,7 @@ public:
 
   /** Ask for a ratio of internal rate to fs, clamped to [minRatio, 1] and snapped to the scale */
   void setRatio(float r){
-    requested = std::clamp(r, minRatio, 1.0f);
+    requested = clampRatio(r, minRatio);
     target = snap(requested);
   }
 
@@ -329,7 +335,7 @@ public:
 
   /** Time constant of the ratio's glide, in fs samples; 0 (default) steps at the next block */
   void setGlide(float samples){
-    glide = std::max(samples, 0.0f);
+    glide = is_finite(samples) ? std::max(samples, 0.0f) : 0.0f; // a NaN glide would make the ratio NaN
   }
 
   float getGlide() const {

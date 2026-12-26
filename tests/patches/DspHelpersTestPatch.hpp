@@ -89,5 +89,50 @@ public:
         CHECK_CLOSE(quarterSine((float)x), sin(M_PI / 2 * x), 2e-7);
       }
     }
+    {
+      TEST("DspHelpers: hot input at extreme settings, finite and bounded");
+      // isPrime() near INT32_MAX, where d * d would overflow
+      CHECK(isPrime(2147483647));
+      CHECK(isPrime(2147483629));
+      CHECK(!isPrime(2147117569)); // 46337^2
+      // the low shelf at gains of +-60 dB (a shelf of up to 120 dB; past about 180 dB at 10 Hz its pole rounds to 1)
+      // and crossovers of 10 Hz and 0.45 sr, on audio up to 1e6: within the bound (|b0| + |b1|) / (1 - |a1|) of the
+      // recursion on the input's peak
+      const float gains[] = {1e-3f, 1, 1e3f};
+      const float ts[] = {tanf((float)M_PI * 10 / SR), tanf((float)M_PI * 0.45f)};
+      bool stable = true, bounded = true;
+      for(float gl : gains)
+        for(float gh : gains)
+          for(float t : ts){
+            float c[3];
+            firstOrderLowShelf(c, gl, gh, t);
+            stable = stable && fabs_below(c[2], 1);
+            const float bound = 1.001f * 1e6f * (fabsf(c[0]) + fabsf(c[1])) / (1 - fabsf(c[2]));
+            float x1 = 0, y1 = 0, y[4800];
+            for(int n = 0; n < 4800; ++n){
+              float x = hotSample(1e6f);
+              y[n] = y1 = c[0] * x + c[1] * x1 + c[2] * y1;
+              x1 = x;
+            }
+            bounded = bounded && boundedSamples(y, 4800, bound);
+          }
+      CHECK(stable);
+      CHECK(bounded);
+      // the interpolation weights and quarterSine over their range: finite, and a read's weights at most 1.25 in
+      // magnitude together
+      bool finite = true;
+      for(int j = 0; j <= 1024; ++j){
+        float f = j / 1024.0f, w[4], v[4];
+        hermiteWeights(f, w);
+        lagrange3Weights(f, v);
+        float a = 0, b = 0;
+        for(int k = 0; k < 4; ++k){
+          a += fabsf(w[k]) * 1e6f;
+          b += fabsf(v[k]) * 1e6f;
+        }
+        finite = finite && fabs_below(a, 1.2501e6f) && fabs_below(b, 1.2501e6f) && fabs_below(quarterSine(f), 1.0001f);
+      }
+      CHECK(finite);
+    }
   }
 };

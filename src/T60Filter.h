@@ -74,11 +74,16 @@ public:
   static float getBandFrequency(size_t band){
     return 31.25f * (float)(1u << band);
   }
-  /** The loop gain in dB that a delay of `delay` samples needs for this T60 */
+  /** The loop gain in dB that a delay of `delay` samples needs for this T60: MIN_GAIN_DB to 0 dB, a negative delay 0 */
   static float gainDb(float t60, float delay, float sr){
-    if(!(t60 > 0.0f))
-      return MIN_GAIN_DB;
-    return std::max(-60.0f * delay / (sr * t60), MIN_GAIN_DB);
+    // on the bits, one test for all but a positive finite T60: an infinite one (freeze) is 0 dB, as under
+    // -ffast-math a vectorised division may be a reciprocal estimate, whose refinement makes NaN of inf * 0;
+    // 0, negative or NaN is MIN_GAIN_DB
+    uint32_t bits;
+    __builtin_memcpy(&bits, &t60, sizeof(bits));
+    if(bits - 1u >= 0x7f7fffffu)
+      return bits == 0x7f800000u ? 0.0f : MIN_GAIN_DB;
+    return std::min(std::max(-60.0f * delay / (sr * t60), MIN_GAIN_DB), 0.0f);
   }
   /** The T60 that a loop gain of `db` (negative) gives a delay of `delay` samples */
   static float t60(float db, float delay, float sr){
@@ -126,7 +131,7 @@ protected:
 
   /** A crossover within 10 Hz .. 0.45 sr: at 0 a shelf has its pole at DC, at Nyquist tan() is infinite */
   static float clampCrossover(float hz, float sr){
-    return hz > 10.0f ? std::min(hz, 0.45f * sr) : 10.0f; // NaN takes 10 Hz
+    return hz > 10.0f ? std::min(hz, 0.45f * sr) : 10.0f;
   }
 
   /** sin^2(w / 2): the responses below are written in it to stay accurate in float at low w */

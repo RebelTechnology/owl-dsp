@@ -74,6 +74,9 @@ public:
   static constexpr float PARAM_TIME = 0.02f;
   static constexpr float MIN_THRESHOLD = 1e-6f;
   static constexpr float MIN_KNEE = 0.01f;
+  /** The largest knee and depth, dB: an exp argument of 69 at most (a table expf holds to 88), and past 150 dB
+   * the depth's floor rounds to 0 */
+  static constexpr float MAX_DB = 600.0f;
   static constexpr float FLUSH = 1e-20f;
 
   SidechainDucker(float sr = 48000) : sr(sr) {
@@ -87,12 +90,13 @@ public:
   }
 
   /**
-   * The sidechain level where ducking starts (linear, peak) and the knee in
-   * dB above it where the full depth is reached.
+   * The sidechain level where ducking starts (linear, peak, at least
+   * MIN_THRESHOLD) and the knee in dB above it where the full depth is
+   * reached (MIN_KNEE to MAX_DB).
    */
   void setThreshold(float level, float kneeDb = DEFAULT_KNEE){
     threshold = std::max(level, MIN_THRESHOLD);
-    knee = std::max(kneeDb, MIN_KNEE);
+    knee = std::clamp(kneeDb, MIN_KNEE, MAX_DB);
     float hi = threshold * amplitude(knee);
     slopeTarget = 1.0f / (hi - threshold);
     offsetTarget = threshold * slopeTarget;
@@ -104,9 +108,9 @@ public:
     return knee;
   }
 
-  /** The most the wet signal is turned down, in dB (0: off) */
+  /** The most the wet signal is turned down, in dB (0: off; at most MAX_DB) */
   void setDepth(float db){
-    depth = std::max(db, 0.0f);
+    depth = std::clamp(db, 0.0f, MAX_DB);
     amountTarget = 1.0f - amplitude(-depth);
   }
   float getDepth() const {
@@ -157,7 +161,6 @@ public:
   float gain(float sidechain){
     float a = fabsf(sidechain);
     env += (a > env ? att : rel) * (a - env);
-    // written so that a NaN (from a NaN sidechain) flushes to 0 too
     env = env >= FLUSH ? env : 0.0f;
     level += smooth * (env - level);
     level = level >= FLUSH ? level : 0.0f;

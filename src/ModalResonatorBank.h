@@ -107,7 +107,6 @@ public:
   // float steps below 1 (a T60 of 75 s at 48 kHz)
   static constexpr float LOSS_ONLY = 1.9073486e-6f; // 2^-19
   static constexpr float MAX_ORDER = 4096;  // setPlate()'s highest m and n
-  static constexpr float STATE_LIMIT = 1e15f;
 
 private:
   struct Resonator {

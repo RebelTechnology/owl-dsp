@@ -66,6 +66,8 @@ class Freeze {
 public:
   /** 100 ms at 48 kHz */
   static constexpr size_t DEFAULT_FADE = 4800;
+  /** setFadeTime()'s longest fade, 2^31 samples */
+  static constexpr float MAX_FADE_TIME_SAMPLES = 2147483648.0f;
 
 private:
   FreezeMode mode;
@@ -192,8 +194,13 @@ public:
     invFade = 1.0f / steps;
   }
 
+  /** The crossfade's length in seconds at sample rate sr, at most MAX_FADE_TIME_SAMPLES */
   void setFadeTime(float seconds, float sr){
-    setFadeLength(seconds > 0 ? (size_t)(seconds * sr + 0.5f) : 0);
+    // the length in range before it becomes an integer, NaN too (fabs_below(): under -ffast-math a float compare
+    // can let NaN through)
+    const float n = seconds * sr + 0.5f;
+    setFadeLength(fabs_below(n, MAX_FADE_TIME_SAMPLES) ? (n >= 1.0f ? (size_t)n : 0)
+                                                       : n > 0 ? (size_t)MAX_FADE_TIME_SAMPLES : 0);
   }
 
   size_t getFadeLength() const {

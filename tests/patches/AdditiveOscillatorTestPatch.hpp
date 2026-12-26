@@ -350,6 +350,14 @@ public:
       CHECK(!bank->loadAnalysis(fractional, 5));
       CHECK(!bank->loadAnalysis(longData, 6));
       CHECK(!bank->loadAnalysis(nullptr, 0));
+      // and so are NaN, inf and huge (1e30) counts, times, ratios and amplitudes
+      for(float bad : {notANumber(), infinity(), opaque(1e30f), opaque(-1e30f)}){
+        for(int at = 0; at < 5; ++at){
+          float d[] = {1, 1, 0, 1, 1};
+          d[at] = bad;
+          CHECK(!bank->loadAnalysis(d, 5));
+        }
+      }
       CHECK(bank->getPartialCount() == 2);
       bank->clearAnalysis();
       CHECK(!bank->hasAnalysis());
@@ -439,22 +447,76 @@ public:
       AdditiveOscillator* a = AdditiveOscillator::create(SR, 8);
       a->setEnvelopeRate(1e8f);
       CHECK(a->getEnvelopeRate() <= AdditiveOscillator::MAX_ENVELOPE_RATE);
-      a->setEnvelopeRate(NAN);
+      // the rate becomes a count of samples: a NaN one takes none
+      a->setEnvelopeRate(notANumber());
       CHECK_EQUAL(a->getEnvelopeRate(), 0.0f);
       float out[64], fm[16];
       for(size_t i = 0; i < 64; ++i)
-        out[i] = NAN;
+        out[i] = notANumber();
       for(size_t i = 0; i < 16; ++i)
         fm[i] = 0;
       a->generate(FloatArray(out, 64), FloatArray(fm, 16));
       bool finite = true;
       for(size_t i = 0; i < 64; ++i)
-        finite = finite && isfinite(out[i]);
+        finite = finite && finiteSample(out[i]);
       CHECK(finite);
+      // a negative inharmonicity gives NaN ratios: those partials are culled, and the rest sound
+      a->setPartialCount(4);
+      for(size_t k = 0; k < 4; ++k)
+        a->setPartial(k, k + 1, 0.25f);
+      a->setFrequency(500);
+      a->setHarmonics(4, -0.5f);
+      CHECK(!finiteSample(a->getRatio(1)));
+      finite = true;
+      float peak = 0;
+      for(int b = 0; b < 20; ++b){
+        a->generate(FloatArray(out, 64));
+        for(size_t i = 0; i < 64; ++i){
+          finite = finite && finiteSample(out[i]);
+          peak = max(peak, fabsf(out[i]));
+        }
+      }
+      CHECK(finite);
+      CHECK(peak > 0.01f);
+      CHECK(a->getActiveCount() == 1);
       AdditiveOscillator::destroy(a);
       AdditiveOscillator* none = AdditiveOscillator::create(SR, 0);
       CHECK_EQUAL(none->getPhase(), 0.0f);
       AdditiveOscillator::destroy(none);
+    }
+    {
+      // every setter at its extremes and past them, a block at a time, with FM up to +-1e30 (it scales the
+      // fundamental; past the cutoff a partial is culled), block and per-sample: each partial's recurrence keeps
+      // its level, so the output stays within the sum of the amplitudes, 1, and a margin for the ramps
+      TEST("AdditiveOscillator: hot input at extreme settings, finite and bounded");
+      const size_t P = 32;
+      AdditiveOscillator* a = AdditiveOscillator::create(SR, P);
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 24000, -24000, 300};
+      float y[64], fm[64];
+      bool ok = true;
+      for(int b = 0; b < 1500; ++b){
+        if(b % 50 == 0){
+          a->setHarmonics(P, extremes[(b / 50) % 7]);
+          for(size_t k = 0; k < P; ++k)
+            a->setAmplitude(k, 1.0f / P);
+        }
+        a->setFrequency(extremes[b % 7]);
+        a->setCutoff(extremes[(b / 7) % 7]);
+        a->setEnvelopeRate(extremes[(b / 3) % 7]);
+        if(b % 11 == 0)
+          a->setPhase(extremes[(b / 11) % 7]);
+        float level = b % 3 == 0 ? 0 : b % 3 == 1 ? 1e6f : 1e30f;
+        for(size_t i = 0; i < 64; ++i)
+          fm[i] = hotSample(level);
+        if(b % 4 == 3)
+          for(size_t i = 0; i < 64; ++i)
+            y[i] = a->generate(fm[i]);
+        else
+          a->generate(FloatArray(y, 64), FloatArray(fm, 64));
+        ok = ok && boundedSamples(y, 64, 1.1f);
+      }
+      CHECK(ok);
+      AdditiveOscillator::destroy(a);
     }
   }
 };

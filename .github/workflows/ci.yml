@@ -8,14 +8,15 @@ on:
 jobs:
   test:
     name: test (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: gcc, libstdc++
-            cc: gcc
-            cxx: g++
+          # GCC 14: GCC 15.1 and 15.2, Ubuntu 26.04's default, miscompile some blocks at -O3 with FMA (fixed in 15.3)
+          - name: gcc 14, libstdc++
+            cc: gcc-14
+            cxx: g++-14
             cxxflags: ""
           # clang and libc++, as on macOS, and as the web build compiles but does not run the tests
           - name: clang, libc++
@@ -31,6 +32,9 @@ jobs:
       - name: Install libc++
         if: matrix.cxx == 'clang++'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libc++-dev libc++abi-dev
+      - name: Install GCC 14
+        if: matrix.cxx == 'g++-14'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++-14
       - name: Compiler
         run: $CXX --version | head -1
       - name: Build
@@ -40,18 +44,42 @@ jobs:
 
   sanitize:
     name: test with sanitizers
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
+      CC: gcc-14
+      CXX: g++-14
       CFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -g
       CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -g
     steps:
       - uses: actions/checkout@v4
+      - name: Install GCC 14
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++-14
       - name: Unit tests (address, leak and undefined behaviour sanitizers)
         run: make -j4 test BUILD=build/sanitize
 
+  fastmath:
+    name: test with -ffast-math
+    runs-on: ubuntu-26.04
+    # the devices build with -O3 -ffast-math: NaN and inf guards, and the tests' own checks, must hold there.
+    # -mrecip=none: no approximate reciprocals, which Cortex-M doesn't have and whose rounding varies between x86 CPUs
+    env:
+      CC: gcc-14
+      CXX: g++-14
+      CFLAGS: -O3 -ffast-math -mrecip=none
+      CXXFLAGS: -O3 -ffast-math -mrecip=none
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GCC 14
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++-14
+      - name: Compiler and CPU
+        # fast-math results can depend on the CPU (approximate reciprocals) and the compiler
+        run: $CXX --version | head -1; grep -m1 'model name' /proc/cpuinfo
+      - name: Unit tests (-O3 -ffast-math)
+        run: make -j4 test BUILD=build/fastmath
+
   web:
     name: build (web)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - uses: mymindstorm/setup-emsdk@v14

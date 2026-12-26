@@ -19,6 +19,28 @@
   under `#ifdef ARM_CORTEX`, with a portable fallback.
 - Talk to the host only through `owlhost.h`; see the README.
 
+## The numeric contract
+
+Every block keeps these, and a new block's tests check them (what they mean for a user: [USING](USING.md)):
+
+- Finite in, finite out: with finite inputs and parameters, the output and the state stay finite and bounded.
+- Every block, linear or not, holds that for audio up to ±1e6 (+120 dB above full scale) at any legal setting: no
+  argument clips for hotter input. A block that can't take that level without special handling states a lower one in
+  its header (`TransistorLadderFilter`'s HQ mode, `ModAllpass` with Thiran reads under fast modulation,
+  `BuchlaWavefolder`'s per-sample drive; USING lists them).
+- Stable by construction: keep coefficients in their stable range, floor values before a `log` or a division, and
+  make self-oscillation saturate rather than grow. No per-sample checks to catch a block's own runaway.
+- Non-finite input is the caller's error: a block need not guard against NaN or inf audio or parameters, and may give
+  NaN until `reset()`.
+- But never a hang or an access out of bounds, even for NaN: check a float where it becomes an index, a length or a
+  loop count, where it enters (a setter, a block's start), not in every sample.
+- Checks cost nothing measurable a sample: nothing that only catches the caller's errors, NaN, or input past ±1e6 runs
+  per sample. Where an audio-rate float becomes an index, an integer mask or compare is enough (a `DelayLine` read
+  wraps by its mask).
+- Check external data (WAV, wavetable and analysis files, sysex) when it is loaded.
+- Under `-ffast-math`, as the devices build, `std::isfinite()` and `std::isnan()` fold to constants and a float
+  compare can take NaN as below anything: use `is_finite()` and `fabs_below()` (owlmath.h), which test the bits.
+
 ## Tests
 
 Each test is a patch in `tests/patches/<Name>TestPatch.hpp`, running its `CHECK`s when constructed. Add or extend
@@ -29,7 +51,8 @@ Native, in this repo:
     make test                         # all tests
     make test TESTS=FloatArrayTest    # some
     CFLAGS="-fsanitize=address,undefined -g" CXXFLAGS="-fsanitize=address,undefined -g" make test BUILD=build/sanitize
-    # flags go in the environment: on the make line they replace the Makefile's own
+    CFLAGS="-O3 -ffast-math" CXXFLAGS="-O3 -ffast-math" make test BUILD=build/fastmath    # as the devices build
+    # flags go in the environment, after the Makefile's own: on the make line they replace them
     make TARGET=web                   # the web build compiles
 
 The tests don't track header dependencies: after editing a header, `make clean` (or delete
@@ -42,7 +65,7 @@ On hardware, from an OwlProgram checkout with this branch in `Libraries/owl-dsp`
 A passing test plays a sine; a failing one plays noise and shows the failed check and "Tests failed" as the patch's
 message. In OwlProgram, `make tests` and `make check` also build and run every patch against the library.
 
-CI runs GCC, clang with libc++, the sanitizers and the web build on every PR.
+CI runs GCC 14 (see USING on GCC 15.1 and 15.2), clang with libc++, the sanitizers, -O3 -ffast-math and the web build on every PR.
 
 ## HISTORY.md
 

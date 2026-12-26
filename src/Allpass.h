@@ -40,12 +40,15 @@ protected:
   DelayTime delay;
   float gain;
 
-  AllpassCore(DelayLine<im>* line, DelayTime delay, float gain): line(line), gain(gain) {
+  AllpassCore(DelayLine<im>* line, DelayTime delay, float gain): line(line) {
+    setGain(gain);
     setDelay(delay);
   }
 
+  // once a block or a setting: a NaN fraction (is_finite(): under -ffast-math a float compare can let NaN through)
+  // takes the shortest, so that run()'s chunks need no check
   DelayTime clampDelay(DelayTime d) const {
-    if(d.toFloat() < getMinDelay())
+    if(!is_finite(d.fraction) || d.toFloat() < getMinDelay())
       return DelayTime(getMinDelay());
     if(d.toFloat() > getMaxDelay())
       return DelayTime((int32_t)getMaxDelay(), 0.0f);
@@ -103,8 +106,11 @@ protected:
   }
 
 public:
+  /** The gain, held within +-MAX_GAIN, where the allpass is stable */
+  static constexpr float MAX_GAIN = 0.99999994f; // the float below 1
+
   void setGain(float g){
-    gain = g;
+    gain = std::clamp(g, -MAX_GAIN, MAX_GAIN);
   }
 
   float getGain() const {
@@ -140,7 +146,10 @@ public:
 protected:
   /** A line holding delays up to maxDelay */
   static DelayLine<im>* createLine(float maxDelay){
-    return DelayLine<im>::create((size_t)ceilf(maxDelay) + 3);
+    // within 0 .. DelayTime::MAX_SAMPLES (NaN to either) ahead of the length's conversion
+    float n = fabs_below(maxDelay, DelayTime::MAX_SAMPLES) ? std::max(ceilf(maxDelay), 0.0f) :
+      maxDelay > 0 ? DelayTime::MAX_SAMPLES : 0.0f;
+    return DelayLine<im>::create((size_t)n + 3);
   }
 };
 
@@ -254,7 +263,9 @@ public:
  * modulation when |g| times the sum of the read's |weights| is below one:
  * any |g| < 1 with integer and linear reads, |g| < 0.8 with Hermite and
  * Lagrange-3 (their weights sum to at most 1.25 in magnitude). Thiran reads
- * are recursive, outside this bound, and ring when the delay moves fast.
+ * are recursive, outside this bound, and ring when the delay moves fast:
+ * ModAllpass with Thiran reads under fast modulation is outside the
+ * library's numeric contract (docs/USING.md); use it for slow modulation.
  *
  * Memory: one DelayLine of centre + depth + 3 samples (the maxDelay given to
  * create(), if longer), rounded up to a power of two.
@@ -288,7 +299,7 @@ class ModAllpass : public AllpassCore<im> {
 
 public:
   ModAllpass(DelayLine<im>* line, float sr, float centre, float depth, float gain):
-    Core(line, DelayTime(centre), gain), sr(sr), centre(centre), depth(depth),
+    Core(line, DelayTime::held(centre), gain), sr(sr), centre(centre), depth(depth),
     rate(0), re(1), imag(0), rotc(1), rots(0), rotlen(0) {}
 
   void setCentre(float samples){
@@ -330,7 +341,7 @@ public:
 
   /** The delay at the end of len samples for modulation m */
   DelayTime target(float m) const {
-    return DelayTime(centre + depth * m);
+    return DelayTime::held(centre + depth * m);
   }
 
   /** Process len samples, the delay ramping to centre + depth * m */

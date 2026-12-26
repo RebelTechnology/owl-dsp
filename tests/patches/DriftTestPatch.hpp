@@ -68,6 +68,7 @@ public:
     testSeeds();
     testWalk();
     testRamp();
+    testHot();
   }
 
   void testOff(){
@@ -265,6 +266,41 @@ public:
     CHECK(worst <= 2 * 100 * Drift::SIGMA * 1.7321 / Drift::CONTROL + 0.01);
     CHECK(worst > 0);
     FloatArray::destroy(p);
+  }
+  void testHot(){
+    TEST("Drift: hot input at extreme settings, finite and bounded");
+    // rates, detunes and slops of +-1e30, 0 and 1e-30 (clamped to their ranges): the ratios stay within
+    // MAX_CENTS, 2^(+-1/2), to the 5th-order exp's rounding
+    const float E[] = {1e30f, -1e30f, 0, 1e-30f, Drift::MAX_RATE, Drift::MAX_CENTS};
+    Drift* d = Drift::create(SR, 7);
+    FloatArray p = FloatArray::create(BLOCK);
+    FloatArray c = FloatArray::create(BLOCK);
+    bool ok = true;
+    for(int e = 0; e < 36; ++e){
+      d->setRate(E[e % 6]);
+      d->setDetune(E[(e / 6) % 6]);
+      d->setCutoffSlop(E[(e + 3) % 6]);
+      for(int b = 0; b < 40; ++b){
+        d->generate(p, c);
+        for(int i = 0; i < BLOCK; ++i){
+          ok = ok && fabs_below(p[i] - 1.0f, 0.4143f) && fabs_below(c[i] - 1.0f, 0.4143f);
+          ok = ok && p[i] > 0.7071f && c[i] > 0.7071f;
+        }
+      }
+    }
+    // 3 s at the fastest walk and the widest bounds
+    d->setRate(Drift::MAX_RATE);
+    d->setDetune(Drift::MAX_CENTS);
+    d->setCutoffSlop(Drift::MAX_CENTS);
+    for(int b = 0; b < 3 * SR / BLOCK; ++b){
+      d->generate(p, c);
+      for(int i = 0; i < BLOCK; ++i)
+        ok = ok && p[i] > 0.7071f && p[i] < 1.4143f && c[i] > 0.7071f && c[i] < 1.4143f;
+    }
+    CHECK(ok);
+    FloatArray::destroy(p);
+    FloatArray::destroy(c);
+    Drift::destroy(d);
   }
   static constexpr float MAX_RATE_TEST = Drift::MAX_RATE;
 };

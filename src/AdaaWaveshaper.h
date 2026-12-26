@@ -172,12 +172,11 @@ public:
   }
 
   float meanLut(float a, float b) const {
-    if(!(a == a && b == b)) // NaN: lut() holds it at the table's first point
-      return lut(a + b);
     float lo = a < b ? a : b, hi = a < b ? b : a;
     float ulo = position(lo), uhi = position(hi);
     int klo = segment(ulo), khi = segment(uhi);
-    if(klo == khi)
+    // klo > khi only for a NaN, which upper() and lower() must not index with
+    if(klo >= khi)
       return lut(0.5f * (a + b));
     float s = upper(klo, ulo) + lower(khi, uhi);
     if(khi > klo + 1)
@@ -193,13 +192,14 @@ public:
   /**
    * LUT: f at size >= 2 evenly spaced points over [-range, range]; a
    * shorter table is held flat at its last point (0 for none), a range
-   * that is not positive is 1
+   * that is not positive is 1, others held within 1e-20 to 1e30
    */
   static AdaaWaveshaper* create(const float* table, size_t size, float range);
 
   /**
    * LUT: function sampled at size >= 2 evenly spaced points over [-range,
-   * range] (a size below 2 is 2, a range that is not positive is 1)
+   * range] (a size below 2 is 2, a range that is not positive is 1, one
+   * held within 1e-20 to 1e30)
    */
   static AdaaWaveshaper* create(float (*function)(float), size_t size, float range);
 
@@ -231,13 +231,12 @@ private:
     return (x + R) * invh;
   }
 
-  // -1 below -range, n - 1 above range, else the point below
+  // -1 below -range, n - 1 above range, else the point below; NaN -1 or n - 1, never out of the table
+  // (fabs_below() tests the bits: under -ffast-math a float compare can take NaN either way)
   int segment(float u) const {
-    if(!(u >= 0.0f)) // NaN too
-      return -1;
-    if(u >= (float)(n - 1))
-      return n - 1;
-    return (int)u;
+    if(fabs_below(u, (float)(n - 1)))
+      return u >= 0.0f ? (int)u : -1;
+    return u > 0.0f ? n - 1 : -1;
   }
 
   float lut(float x) const {

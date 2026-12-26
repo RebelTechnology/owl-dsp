@@ -114,6 +114,97 @@ public:
     return step;
   }
 
+  /*
+   * Hot input: secs of noise at +-level through f, then as long again of silence; every sample finite and below
+   * limit. Every design is a loss of at most 0 dB per band (the two-stage at most LIMIT_DB above it), so its output
+   * stays within a few times the input's peak: the shelves' and sections' overshoot.
+   */
+  static bool hot(T60Filter* f, float level, float limit, float secs = 0.25f){
+    const size_t n = (size_t)(secs * SR);
+    float x[64], y[64];
+    bool ok = true;
+    for(size_t done = 0; done < 2 * n; done += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = done < n ? hotSample(level) : 0.0f;
+      f->process(x, y, 64);
+      ok = ok && boundedSamples(y, 64, limit);
+    }
+    return ok;
+  }
+  // extreme finite parameters: huge, zero, tiny, negative
+  static constexpr float EXTREMES[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f, 1.0f};
+
+  void testHot(){
+    TEST("T60Filter: hot input at extreme settings, finite and bounded");
+    const float level = 1e6f, limit = 1e7f;
+    // the shortest and the longest T60s, frozen among them, at the shortest and longest delays
+    float bands[3][BANDS];
+    for(size_t k = 0; k < BANDS; ++k){
+      bands[0][k] = k % 2 ? 1e-3f : infinity();
+      bands[1][k] = k % 2 ? 1e30f : 1e-30f;
+      bands[2][k] = infinity();
+    }
+    bool ok = true;
+    for(float delay : {1.0f, 2296.0f, 1e7f}){
+      for(int b = 0; b < 3; ++b){
+        OnePoleT60Filter* o = OnePoleT60Filter::create(SR, delay, bands[b][0], bands[b][BANDS - 1]);
+        ShelfT60Filter* s = ShelfT60Filter::create(SR, delay, bands[b][0], bands[b][BANDS - 1], 10.0f);
+        ThreeBandT60Filter* t = ThreeBandT60Filter::create(SR, delay, bands[b], 10.0f, 0.45f * SR);
+        TwoStageT60Filter* w = TwoStageT60Filter::create(SR, delay, bands[b], 0.45f * SR);
+        ok = ok && hot(o, level, limit) && hot(s, level, limit) && hot(t, level, limit) && hot(w, level, limit);
+        OnePoleT60Filter::destroy(o);
+        ShelfT60Filter::destroy(s);
+        ThreeBandT60Filter::destroy(t);
+        TwoStageT60Filter::destroy(w);
+      }
+    }
+    CHECK(ok);
+
+    TEST("T60Filter: extreme finite parameters, finite output");
+    // bounded by 1e4 for an input of +-1: a ramp between designs far apart (a delay of 1e30 samples beside T60s of
+    // 1e30 s) passes through coefficients of more gain, hundreds, on the way
+    ok = true;
+    OnePoleT60Filter* o = OnePoleT60Filter::create(SR, 1000, 2, 1);
+    ShelfT60Filter* s = ShelfT60Filter::create(SR, 1000, 2, 1);
+    ThreeBandT60Filter* t = ThreeBandT60Filter::create(SR, 1000, 2, 1.5f, 1);
+    TwoStageT60Filter* w = TwoStageT60Filter::create(SR, 1000, bands[2]);
+    for(float v : EXTREMES){
+      float all[BANDS];
+      for(size_t k = 0; k < BANDS; ++k)
+        all[k] = k % 3 ? v : 2.0f;
+      o->setT60(v, 2);
+      s->setT60(2, v);
+      s->setCrossover(v);
+      t->setT60(v, 2, v);
+      t->setCrossovers(v, -v);
+      w->setT60(all);
+      w->setCrossover(v);
+      ok = ok && hot(o, 1, 1e4f) && hot(s, 1, 1e4f) && hot(t, 1, 1e4f) && hot(w, 1, 1e4f);
+      o->setDelay(v);
+      s->setDelay(v);
+      t->setDelay(v);
+      w->setDelay(v);
+      ok = ok && hot(o, 1, 1e4f) && hot(s, 1, 1e4f) && hot(t, 1, 1e4f) && hot(w, 1, 1e4f);
+      if(!ok){
+        debugMessage("T60Filter extreme parameter", v);
+        break;
+      }
+      o->setDelay(1000);
+      s->setDelay(1000);
+      t->setDelay(1000);
+      w->setDelay(1000);
+    }
+    // the two-stage unlimited, as an EQ: a band gain of at most MAX_BAND_DB
+    w->setLimit(false);
+    w->setT60(bands[1]);
+    ok = ok && hot(w, 1, 1e7f);
+    CHECK(ok);
+    OnePoleT60Filter::destroy(o);
+    ShelfT60Filter::destroy(s);
+    ThreeBandT60Filter::destroy(t);
+    TwoStageT60Filter::destroy(w);
+  }
+
   T60FilterTestPatch(){
     {
       TEST("gainDb and t60 invert each other; freeze and limits");
@@ -238,7 +329,7 @@ public:
       float frozen[BANDS];
       for(size_t k = 0; k < BANDS; ++k)
         frozen[k] = INFINITY;
-      CHECK(isinf(ThreeBandT60Filter::interpolateT60(frozen, 700)));
+      CHECK(infiniteSample(ThreeBandT60Filter::interpolateT60(frozen, 700)));
       frozen[5] = 2.0f;
       // half the loss of a 2 s band: 4 s
       CHECK_CLOSE(ThreeBandT60Filter::interpolateT60(frozen, 1000 * sqrtf(2)), 4.0f, 1e-4f);
@@ -313,6 +404,28 @@ public:
       TwoStageT60Filter::destroy(f);
     }
     {
+      TEST("two-stage: a fit that diverges keeps finite gains");
+      // bands from 4 ms to all but frozen, unlimited: the fit's gains reach thousands of dB or NaN, which
+      // commit() drops for the shelf alone
+      const float t60s[2][BANDS] = {
+        {0.0509906933f, 1e30f, 2223.59937f, 1e30f, 1e30f, 2752.60864f, 231.594894f, 0.0539921708f, 0.00395749696f,
+         0.0266861971f},
+        {1e30f, 221.779114f, 0.48275131f, 0.000816387124f, 0.0531708561f, 0.136737496f, 307.41452f, 20.0383663f,
+         94.2182388f, 0.0275522135f}};
+      const float delays[2] = {2296.83716f, 22.4967098f};
+      for(int i = 0; i < 2; ++i){
+        TwoStageT60Filter* f = TwoStageT60Filter::create(SR, delays[i], t60s[i]);
+        f->setLimit(false);
+        bool finite = true;
+        for(size_t k = 0; k < BANDS; ++k)
+          finite = finite && fabs_below(f->getBandGains()[k], 121.0f);
+        for(float hz : {31.25f, 250.0f, 1000.0f, 8000.0f, 16000.0f})
+          finite = finite && finiteSample(f->getMagnitude(hz));
+        CHECK(finite);
+        TwoStageT60Filter::destroy(f);
+      }
+    }
+    {
       TEST("two-stage: no gain above 0 dB between band centres, near-infinite bands");
       // five octaves frozen and five at 2 s, both ways round, at FDN<8>'s
       // default delays: unlimited, the sections overshoot to +0.11 dB near
@@ -322,7 +435,8 @@ public:
       for(int way = 0; way < 2; ++way){
         float t60[BANDS];
         for(size_t k = 0; k < BANDS; ++k)
-          t60[k] = (k < BANDS / 2) == (way == 0) ? INFINITY : 2.0f;
+          // infinity(): -ffinite-math-only may fold the INFINITY constant's tests below
+          t60[k] = (k < BANDS / 2) == (way == 0) ? infinity() : 2.0f;
         for(size_t i = 0; i < 8; ++i){
           const float delay = (float)delays[i];
           TwoStageT60Filter* f = TwoStageT60Filter::create(SR, delay, t60);
@@ -330,7 +444,7 @@ public:
             peak = max(peak, magTwoStage(f, hz));
           for(size_t k = 0; k < BANDS; ++k){
             const double m = magTwoStage(f, T60Filter::getBandFrequency(k));
-            if(isinf(t60[k]))
+            if(infiniteSample(t60[k]))
               infLoss = max<double>(infLoss, -20 * log10(m));
             else
               finite = max(finite, t60Error(m, t60[k], delay));
@@ -689,6 +803,6 @@ public:
       debugMessage("most steps at budget 1", (int)most);
       CHECK(most > 200);
     }
+    testHot();
   }
 };
-

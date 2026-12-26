@@ -37,7 +37,14 @@ extern "C" {
   void arm_srand32(uint32_t s);
   uint32_t arm_rand32();
 
-  // fast lookup-based exponentials
+  /*
+   * Fast lookup-based exponentials: 2^v with v = y log2(x) for fast_powf(x, y), x log2(e) for fast_expf(x), x for
+   * fast_exp2f(x) and x log2(10) for fast_exp10f(x). Correct, to the table's precision, while the result is a normal
+   * float: v within -126 to 128 (fast_expf: x within about -87.3 to 88.7). Nothing clamps v: outside that the result
+   * is wrong. From -127 to -126 it is a wrong tiny value; below -127 a negative number, -inf or NaN; from 128 inf
+   * or NaN; and from v = 129, or below -383, the conversion to the float's bits overflows. On the devices expf(),
+   * exp2f(), exp10f() and powf() are these: keep their arguments in range.
+   */
   float fast_powf(float x, float y);
   float fast_expf(float x);
   float fast_exp2f(float x);
@@ -87,6 +94,14 @@ extern "C" {
     __builtin_memcpy(&a, &x, sizeof(a));
     __builtin_memcpy(&b, &limit, sizeof(b));
     return (a & 0x7fffffffu) < b;
+  }
+
+  /** x is neither NaN nor inf. It tests the bits as integers (the exponent not all ones), so it holds under
+   * -ffast-math, where isfinite() folds to true */
+  static OWL_INLINE int is_finite(float x){
+    uint32_t a;
+    __builtin_memcpy(&a, &x, sizeof(a));
+    return (a << 1) < 0xff000000u;
   }
 
 #if defined(ARM_CORTEX) && !defined(exp10f)

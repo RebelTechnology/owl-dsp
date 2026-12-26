@@ -46,6 +46,10 @@
  * stretch's history; allocated by create(), nothing while processing.
  */
 class StretchedAllpassCascade {
+public:
+  static constexpr float MAX_COEFFICIENT = 0.99999994f; // the float below 1
+
+private:
   size_t sections;
   size_t width;   // sections + 1 signals per time slot
   size_t mask;    // slots - 1
@@ -186,8 +190,9 @@ public:
     return sections;
   }
 
+  /** The sections' allpass coefficient, held within +-MAX_COEFFICIENT: at +-1 a section's pole is on the unit circle */
   void setCoefficient(float a){
-    coefficient = a;
+    coefficient = std::min(std::max(a, -MAX_COEFFICIENT), MAX_COEFFICIENT);
   }
 
   float getCoefficient() const {
@@ -678,9 +683,10 @@ public:
     return fc;
   }
 
-  /** The low chirps' DC period (seconds): two traversals of the spring */
+  /** The low chirps' DC period (seconds, not negative): two traversals of the spring */
   void setPeriod(float seconds){
-    period = seconds;
+    // a negative period would make the loop gain, 10^(-3 period / decay), more than 1
+    period = std::max(seconds, 0.0f);
     configure();
   }
 

@@ -131,6 +131,8 @@ public:
         c += (n & 1) ? 1.0f : -1.0f;
       for(size_t k = 1; k < N / 2; ++k){
         float ph = phases ? phases[k - 1] : defaultPhase(k);
+        if(!(fabsf(ph) <= 2.0f * (float)M_PI)) // on Cortex-M cosf() of a large argument is far from cos()
+          ph = wrapf(ph, 2.0f * (float)M_PI);
         c += 2.0f * cosf(ph + 2.0f * (float)M_PI * (float)((k * n) % N) / N);
       }
       circ[n] = circ[n + N] = c / N;

@@ -93,7 +93,7 @@
  * tanhf and about eight divisions a sample, 7.8 times TANH_ADAA on the
  * host (tools/bench/TapeStageBench.cpp: 113 against 14.5 ns a sample,
  * tanhf alone 14.6), which is why it is an OWL3 option and OWL2 designs use
- * TANH_ADAA. A state that goes non-finite resets to zero.
+ * TANH_ADAA.
  */
 class TapeSaturator : public SignalProcessor {
 public:
@@ -111,6 +111,8 @@ public:
   static constexpr float HSCALE = 3.0f * JA_A;
   static constexpr float DERIVATIVE_DAMPING = 0.75f;
   static constexpr float OUTPUT_GAIN = 1.8f;
+  /** The largest drive: with input up to +-1e6, the curve's argument and the field stay far inside float's range */
+  static constexpr float MAX_DRIVE = 1e6f;
 
   TapeSaturator(float sr = 48000, float drive = 1.0f, float bias = 0.0f): sr(sr) {
     setDrive(drive);
@@ -125,9 +127,9 @@ public:
     return sr;
   }
 
-  /** Linear gain into the curve, at least 1e-3 */
+  /** Linear gain into the curve, within 1e-3 to MAX_DRIVE */
   void setDrive(float drive){
-    g = std::max(drive, 1e-3f);
+    g = std::clamp(drive, 1e-3f, MAX_DRIVE);
     update();
   }
   float getDrive() const {
@@ -286,17 +288,8 @@ private:
     float k1 = T * hd1 * slope(m, h1, hd1);
     float hm = 0.5f * (h + h1), hdm = 0.5f * (hd + hd1);
     float k2 = T * hdm * slope(m + 0.5f * k1, hm, hdm);
-    float next = m + k2;
-    if(!(fabsf(next) <= 1.0f)){
-      // a step too large for one RK2 step, or a non-finite state
-      if(next == next){
-        next = next > 0.0f ? 1.0f : -1.0f;
-      }else{
-        next = 0;
-        hd = 0;
-      }
-    }
-    m = next;
+    // within +-Ms: a step too large for one RK2 step
+    m = std::clamp(m + k2, -1.0f, 1.0f);
     h1 = h;
     hd1 = hd;
     return m * OUTPUT_GAIN / g;
@@ -326,6 +319,9 @@ public:
   static constexpr float DEFAULT_BUMP_Q = 1.0f;
   static constexpr float DEFAULT_LOSS = 10000.0f;
   static constexpr float DEFAULT_LOW_CUT = 20.0f;
+  static constexpr float MIN_BUMP_RATIO = 1e-4f;
+  static constexpr float MAX_BUMP_GAIN = 40.0f;
+  static constexpr float MAX_BUMP_Q = 100.0f;
 
   TapeEQ(float sr = 48000): sr(sr), lowCut(0) {
     setHeadBump(DEFAULT_BUMP_FREQ, DEFAULT_BUMP_GAIN, DEFAULT_BUMP_Q);
@@ -344,11 +340,13 @@ public:
     return sr;
   }
 
-  /** Peak of gain dB at freq Hz, width q; a gain of 0 is flat */
+  /** Peak of gain dB at freq Hz, width q; a gain of 0 is flat. freq is held within MIN_BUMP_RATIO fs (4.8 Hz at
+   * 48 kHz) to 0.45 fs, the gain within +-MAX_BUMP_GAIN dB and q within 0.1 to MAX_BUMP_Q: lower or higher, the
+   * peak's poles round onto or past the unit circle in float */
   void setHeadBump(float freq, float gainDb, float q = DEFAULT_BUMP_Q){
-    bumpFreq = std::min(std::max(freq, 1.0f), 0.45f * sr);
-    bumpGain = gainDb;
-    bumpQ = std::max(q, 0.1f);
+    bumpFreq = std::min(std::max(freq, MIN_BUMP_RATIO * sr), 0.45f * sr);
+    bumpGain = std::clamp(gainDb, -MAX_BUMP_GAIN, MAX_BUMP_GAIN);
+    bumpQ = std::clamp(q, 0.1f, MAX_BUMP_Q);
     FilterStage::setPeak(bump.c, bumpFreq * float(M_PI) / sr, bumpQ, bumpGain);
   }
   float getHeadBumpFrequency() const {
@@ -585,7 +583,7 @@ public:
     }
     int i = (int)k;
     float f = k - i;
-    size_t a = (hist + historySize - (size_t)i) % historySize;
+    size_t a = (hist + historySize - (size_t)i) % historySize; // within the history for any i, NaN's too
     size_t b = a == 0 ? historySize - 1 : a - 1;
     return history[a] + f * (history[b] - history[a]);
   }
@@ -692,6 +690,8 @@ public:
   /** excursion: the largest wow and flutter position deviation in seconds */
   static TapeStage* create(float sr, float excursion = DEFAULT_EXCURSION, uint32_t seed = 0){
     float ex = std::max(excursion, 0.0f) * sr;
+    if(!fabs_below(ex, DelayTime::MAX_SAMPLES)) // NaN, or no line could be that long
+      ex = 0;
     DelayLine<HERMITE_INTERPOLATION>* line = ex > 0 ? DelayLine<HERMITE_INTERPOLATION>::create(2 * (size_t)ex + 8) : NULL;
     TapeTransport* transport = TapeTransport::create(sr, ex, 0, seed);
     return new TapeStage(TapeSaturator::create(sr), TapeEQ::create(sr), transport, line);

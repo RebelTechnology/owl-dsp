@@ -1,6 +1,7 @@
 Unreleased
 ----------
 
+* A numeric contract (docs/CONTRIBUTING.md, docs/USING.md): finite input up to ±1e6 gives finite, bounded output in every block, with a few stated limits; non-finite input is not defended against, but never hangs or reads out of bounds; added is_finite() (owlmath.h), and a CI job runs the tests with -ffast-math as the devices build; CI builds with GCC 14, as GCC 15.1 and 15.2 miscompile some blocks with FMA (docs/USING.md)
 * Added physical models: ModalResonatorBank (a bank of resonant modes, with a thin-plate model), KarplusStrongString and KarplusStrongStringBank (extended Karplus-Strong plucked strings, Jaffe and Smith), WindBore (a waveguide bore blown by a reed or an air jet, open or stopped) and DrumVoices (808 and 909-style bass drums, snare, hi-hat, clap, tom, a tuned bass drum and a roll generator)
 * Added fabs_below() (owlmath.h): |x| below a limit, false for NaN and inf, an integer test of the bits that holds under -ffast-math
 * Added oscillators: BlepOscillator (bandlimited saw, pulse and triangle with sync and through-zero FM), MipWavetableOscillator (a mip-mapped wavetable oscillator), WavetableWarpOscillator (wavetable warps: bend, formant, spectrum and sync), SupersawOscillator (JP-8000 and Virus-style supersaws), FmOperator (six-operator FM in the manner of the DX7, with its envelopes, algorithms, LFO and voice sysex, after msfa) and AdditiveOscillator (a bank of sine partials with analysis envelopes)

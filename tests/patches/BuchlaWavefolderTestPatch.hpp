@@ -203,8 +203,11 @@ public:
       Lcg r;
       for(int i = 0; i < 100000; ++i){
         float a = 24 * r.next() - 12, b = a + (r.next() - 0.5f) * (i & 1 ? 0.01f : 8.0f);
-        odd = odd && BuchlaWavefolder::fold(-a) == -BuchlaWavefolder::fold(a);
-        oddMean = oddMean && BuchlaWavefolder::foldMean(-a, -b) == -BuchlaWavefolder::foldMean(a, b);
+        // exact by the order of the sums, which -ffast-math may change: there within a bit of the terms (up to 80)
+        float y = BuchlaWavefolder::fold(a), ny = BuchlaWavefolder::fold(-a);
+        float m = BuchlaWavefolder::foldMean(a, b), nm = BuchlaWavefolder::foldMean(-a, -b);
+        odd = odd && (ny == -y || fastMathClose(ny, -y, 1e-5f));
+        oddMean = oddMean && (nm == -m || fastMathClose(nm, -m, 1e-5f));
       }
       CHECK(odd);
       CHECK(oddMean);
@@ -312,7 +315,9 @@ public:
         worst = std::max(worst, e);
         if(fabsf(s1) < 1e-3f && fabsf(s2) < 1e-3f)
           worstShort = std::max(worstShort, e);
-        odd = odd && BuchlaWavefolder::foldMean2(-a, -b, -c) == -BuchlaWavefolder::foldMean2(a, b, c);
+        // exact as fold()'s; under -ffast-math within two bits of the terms (GCC: 1.3e-5)
+        float m = BuchlaWavefolder::foldMean2(a, b, c), nm = BuchlaWavefolder::foldMean2(-a, -b, -c);
+        odd = odd && (nm == -m || fastMathClose(nm, -m, 3e-5f));
       }
       debugMessage("second-order mean error, all and short", worst, worstShort);
       CHECK(worst < 5e-5f);
@@ -449,7 +454,7 @@ public:
         for(int n = 0; n < 48000; ++n){
           float y = f.process((r.next() - 0.5f) * 2.0f);
           peak = std::max(peak, fabsf(y));
-          finite = finite && isfinite(y);
+          finite = finite && finiteSample(y);
         }
         debugMessage("peak at drive 10.4", peak);
         CHECK(finite);
@@ -560,5 +565,58 @@ public:
       f.setDrive(1.0f);
     }
     BuchlaWavefolder::destroy(fp);
+    {
+      TEST("BuchlaWavefolder: hot input at extreme settings, finite and bounded");
+      // past the last fold the circuit's map is linear (slope SLOPE, -1.67 V/V), so the output follows the
+      // input's level: within 4 MAX_VOLTS (the gain 0.2 times the slope, with the halfbands' overshoot and ADAA's
+      // means far inside that) for input up to +-1e6 at drives up to MAX_DRIVE
+      float in[64], out[64];
+      for(int mode = 0; mode < 6; ++mode){
+        for(float d : {1.0f, 100.0f, BuchlaWavefolder::MAX_DRIVE}){
+          BuchlaWavefolder g(48000.0f);
+          g.setOversample(mode < 3 ? 1 : 2);
+          g.setAntialiasing(mode % 3);
+          g.setOrder(mode % 3 == 2 ? 2 : 1);
+          g.setTone(d == 1.0f);
+          g.setDrive(d);
+          // the longest run at the most expensive setting
+          int blocks = mode == 5 && d == 100.0f ? 2 * 48000 / 64 : 48000 / 4 / 64;
+          bool bounded = true;
+          for(int b = 0; b < blocks; ++b){
+            for(int i = 0; i < 64; ++i)
+              in[i] = (b & 8) ? (i & 32 ? 1e6f : -1e6f) : hotSample(b & 4 ? 1e6f : 1e3f);
+            g.process(in, out, 64);
+            bounded = bounded && boundedSamples(out, 64, 4 * BuchlaWavefolder::MAX_VOLTS);
+          }
+          CHECK(bounded);
+        }
+      }
+      // extreme finite drives, held to MAX_DRIVE, in blocks, per sample and per sample in the block call
+      float drive[64];
+      for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+        for(int over = 1; over <= 2; ++over){
+          BuchlaWavefolder g(48000.0f);
+          g.setOversample(over);
+          g.setDrive(v);
+          bool finite = true;
+          for(int b = 0; b < 30; ++b){
+            for(int i = 0; i < 64; ++i){
+              in[i] = hotSample(1e6f);
+              drive[i] = g.getDrive();
+            }
+            if(b < 10){
+              g.process(in, out, 64);
+            }else if(b < 20){
+              for(int i = 0; i < 64; ++i)
+                out[i] = g.process(in[i]);
+            }else{
+              g.process(in, out, drive, 64);
+            }
+            finite = finite && boundedSamples(out, 64, 4 * BuchlaWavefolder::MAX_VOLTS);
+          }
+          CHECK(finite);
+        }
+      }
+    }
   }
 };

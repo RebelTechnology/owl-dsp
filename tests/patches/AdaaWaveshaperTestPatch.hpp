@@ -15,6 +15,12 @@ class AdaaWaveshaperTestPatch : public TestPatch {
 public:
   static constexpr float RANGE = 4.0f;
   static constexpr int POINTS = 129;
+#ifdef __FAST_MATH__
+  // TANH's error bounds: reassociation undoes meanTanh's grouping against cancellation, about ten times the error
+  static constexpr float TANH_LOSS = 10;
+#else
+  static constexpr float TANH_LOSS = 1;
+#endif
 
   // an asymmetric soft clip: tanh above zero, a harder, lower one below
   static float asym(float x){
@@ -191,7 +197,7 @@ public:
           worst = std::max(worst, e);
         }
         debugMessage("mean error", (float)s, worst);
-        CHECK(worst < (s == 0 ? 1e-4f : 4e-6f));
+        CHECK(worst < (s == 0 ? 1e-4f * TANH_LOSS : 4e-6f));
       }
     }
     {
@@ -208,13 +214,16 @@ public:
           for(float d : steps){
             float a = x + d;
             float m = g.mean(a, x);
-            CHECK(isfinite(m));
-            CHECK_CLOSE(m, (float)exactMean(g.getCurve(), table, a, x), s == 0 ? 8e-5f : 2e-6f);
-            CHECK_EQUAL(g.mean(x, a), m);
+            CHECK(finiteSample(m));
+            CHECK_CLOSE(m, (float)exactMean(g.getCurve(), table, a, x), s == 0 ? 8e-5f * TANH_LOSS : 2e-6f);
+            // symmetric, exactly; TANH under -ffast-math, where each order's cancelling differences round their
+            // own way, to its error bound (GCC for a Cortex-M: 2.9e-4)
+            float swapped = g.mean(x, a);
+            CHECK(swapped == m || (s == 0 && fastMathClose(swapped, m, 8e-5f * TANH_LOSS)));
           }
           float below = g.mean(x + 0.999f * AdaaWaveshaper::EPSILON, x);
           float above = g.mean(x + 1.001f * AdaaWaveshaper::EPSILON, x);
-          CHECK_CLOSE(below, above, s == 0 ? 1e-4f : 4e-6f);
+          CHECK_CLOSE(below, above, s == 0 ? 1e-4f * TANH_LOSS : 4e-6f);
         }
       }
       // short steps across a knee of the clip and a point of the table,
@@ -266,7 +275,7 @@ public:
           // piece for HARD_CLIP and LUT, and across a table point off by
           // the change of slope (h |f''| <= 0.1) times k / 8; and half a
           // step of slope at most 1 (the asymmetric curve's is 1 at zero)
-          CHECK(worstMid < (s == 0 ? 5e-5f : s == 1 ? 2e-6f : 0.1f * k / 8 + 2e-6f));
+          CHECK(worstMid < (s == 0 ? 5e-5f * TANH_LOSS : s == 1 ? 2e-6f : 0.1f * k / 8 + 2e-6f));
           CHECK(worstNow <= 0.5f * k * 1.001f + 5e-5f);
         }
       }
@@ -287,13 +296,17 @@ public:
           g.process(in + 100, out + 100, 157);
           g.reset();
           bool same = true;
-          for(int i = 0; i < 257; ++i)
-            same = same && g.process(in[i]) == out[i];
+          for(int i = 0; i < 257; ++i){
+            float y = g.process(in[i]);
+            // TANH's block loop and meanTanh: fast-math reassociates each its own way (TANH_LOSS)
+            same = same && (y == out[i] || (s == 0 && fastMathClose(y, out[i], 1e-4f)));
+          }
           CHECK(same);
           if(!on){
+            // TANH's block loop under -ffast-math: rounded its own way, by an ulp
             bool plain = true;
             for(int i = 0; i < 257; ++i)
-              plain = plain && out[i] == g.shape(in[i]);
+              plain = plain && (out[i] == g.shape(in[i]) || (s == 0 && fastMathClose(out[i], g.shape(in[i]), 2e-7f)));
             CHECK(plain);
           }
         }
@@ -314,7 +327,7 @@ public:
         for(int n = 0; n < 48000; ++n){
           float y = g.process((r.next() - 0.5f) * (n & 1 ? 200.0f : 2.0f));
           peak = std::max(peak, fabsf(y));
-          finite = finite && isfinite(y);
+          finite = finite && finiteSample(y);
         }
         CHECK(finite);
         CHECK(peak <= 1.0f + 1e-5f);
@@ -338,25 +351,69 @@ public:
       }
     }
     {
-      TEST("LUT edge cases: NaN input, a short table, a bad range");
+      TEST("LUT edge cases: a NaN input stays in the table, a short table, a bad range");
       const float one[] = {0.3f};
       AdaaWaveshaper* a = AdaaWaveshaper::create(one, 1, 1.0f);
       CHECK_CLOSE(a->shape(1.0f), 0.3f, 1e-6f);
       CHECK_CLOSE(a->shape(-1.0f), 0.3f, 1e-6f);
       const float ramp[] = {-1.0f, 0.0f, 1.0f};
       AdaaWaveshaper* b = AdaaWaveshaper::create(ramp, 3, -2.0f);
+      CHECK_CLOSE(b->shape(0.5f), 0.5f, 1e-6f); // range 1
+      // NaN is the caller's error, and may give NaN, but must not index outside the table (the sanitizers check)
       bool finite = true;
+      const float nan = notANumber();
       for(AdaaWaveshaper* g : {a, b, lut}){
         g->reset();
-        g->process(NAN);
-        g->process(0.0f); // the mean over NaN and 0
+        g->process(nan);
+        g->process(0.0f);
+        g->shape(nan);
+        for(float x = -5.0f; x <= 5.0f; x += 0.25f){
+          g->mean(nan, x);
+          g->mean(x, nan);
+        }
+        float in[4] = {0.5f, nan, 0.25f, 0.5f}, out[4];
+        g->process(in, out, 4);
+        g->reset();
         for(int n = 0; n < 4; ++n)
-          finite = finite && isfinite(g->process(0.25f * n));
-        finite = finite && isfinite(g->shape(NAN)) && isfinite(g->shape(0.5f));
+          finite = finite && finiteSample(g->process(0.25f * n));
       }
       CHECK(finite);
       AdaaWaveshaper::destroy(a);
       AdaaWaveshaper::destroy(b);
+    }
+    {
+      TEST("AdaaWaveshaper: hot input at extreme settings, finite and bounded");
+      // input up to +-1e6: the mean of the curve over a segment is within the curve's range, +-1 here, the table's
+      // for LUT (with float rounding)
+      const float steps[] = {-0.5f, 0.25f, 1.0f, -1.0f};
+      AdaaWaveshaper* tables[] = {AdaaWaveshaper::create(steps, 4, 1e30f), AdaaWaveshaper::create(steps, 4, 1e-30f),
+                                  AdaaWaveshaper::create(steps, 4, 0.0f), AdaaWaveshaper::create(steps, 4, -1e30f),
+                                  AdaaWaveshaper::create(tanhf, 4, 1e30f), AdaaWaveshaper::create(steps, 4, FLT_MAX)};
+      AdaaWaveshaper* all[] = {&tanhShaper, &clipShaper, lut, lutFn, tables[0], tables[1], tables[2], tables[3],
+                               tables[4], tables[5]};
+      float in[64], out[64];
+      for(AdaaWaveshaper* g : all){
+        for(int on = 0; on < 2; ++on){
+          g->setAntialiasing(on);
+          g->reset();
+          bool bounded = true;
+          for(int b = 0; b < 48000 / 4 / 64; ++b){
+            for(int i = 0; i < 64; ++i)
+              in[i] = (b & 8) ? (i & 1 ? 1e6f : -1e6f) : hotSample(b & 4 ? 1e6f : 1e3f);
+            if(b & 1){
+              g->process(in, out, 64);
+            }else{
+              for(int i = 0; i < 64; ++i)
+                out[i] = g->process(in[i]);
+            }
+            bounded = bounded && boundedSamples(out, 64, 1.0f + 1e-5f);
+          }
+          CHECK(bounded);
+        }
+        g->setAntialiasing(true);
+      }
+      for(AdaaWaveshaper* t : tables)
+        AdaaWaveshaper::destroy(t);
     }
     AdaaWaveshaper::destroy(lut);
     AdaaWaveshaper::destroy(lutFn);

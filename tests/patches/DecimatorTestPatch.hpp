@@ -355,7 +355,7 @@ public:
           }
           float v = d.process(2 * r.next() - 1);
           peak = max(peak, fabsf(v));
-          finite = finite && isfinite(v);
+          finite = finite && finiteSample(v);
         }
         debugMessage("peak, mode", peak, (float)m);
         CHECK(finite);
@@ -365,5 +365,35 @@ public:
       }
     }
     Decimator::destroy(dp);
+    {
+      TEST("Decimator: hot input at extreme settings, finite and bounded");
+      // +-1e6 in, X: the prefilter (a Butterworth low-pass) overshoots a little, BLEP's residuals by half a step of
+      // at most 2 X: within 1e7
+      Decimator* d = Decimator::create(SAMPLE_RATE);
+      const float x[] = {0, 1e-30f, 1e30f, -1e30f, 1, 20000, -5, 0.01f};
+      const Decimator::Mode modes[] = {Decimator::HOLD, Decimator::BLEP, Decimator::BANDLIMITED};
+      float in[64], out[64];
+      bool ok = true;
+      for(int k = 0; k < 150; ++k){ // 2 s, new settings every 10 blocks
+        d->setMode(modes[k % 3]);
+        d->setRate(x[(k / 3) % 8]);
+        d->setBits(x[(k + 1) % 8]);
+        d->setDither(k & 1);
+        if(k % 50 == 49){
+          d->setSampleRate(x[(k / 50) % 8]);
+          d->setSampleRate(SAMPLE_RATE);
+        }
+        for(int n = 0; n < 10; ++n){
+          for(int i = 0; i < 64; ++i)
+            in[i] = hotSample(1e6f);
+          d->process(in, out, 64);
+          ok = ok && boundedSamples(out, 64, 1e7f);
+          float y = d->process(in[0]);
+          ok = ok && boundedSamples(&y, 1, 1e7f);
+        }
+      }
+      CHECK(ok);
+      Decimator::destroy(d);
+    }
   }
 };

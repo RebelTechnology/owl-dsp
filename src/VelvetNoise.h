@@ -380,7 +380,8 @@ public:
    * path, in filters (0: strictly by time; default 0.5)
    */
   void setSpread(float value){
-    spread = value > 0 ? std::min(value, (float)MAX_FILTERS) : 0.0f; // NaN takes 0
+    // NaN to 0: slot() makes an index of it
+    spread = is_finite(value) ? std::clamp(value, 0.0f, (float)MAX_FILTERS) : 0.0f;
     update();
   }
   float getSpread() const {

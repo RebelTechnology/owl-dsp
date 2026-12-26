@@ -32,15 +32,18 @@
  * instances never share a sequence and a render is reproducible.
  */
 
-/** Finite-value tests shared by the voices (fabs_below(), owlmath.h) */
+/** Range tests shared by the voices (fabs_below(), owlmath.h) */
 struct DrumGuard {
-  /** A velocity trigger() takes; others are ignored */
+  /** A velocity trigger() takes, |v| < 1e6, so that a struck resonator's energy stays in range; others are ignored */
   static OWL_INLINE bool velocity(float v){
     return fabs_below(v, 1e6f);
   }
-  /** f within [lo, hi]; not finite: lo */
-  static OWL_INLINE float clamp(float f, float lo, float hi){
-    return fabs_below(f, 1e30f) ? std::clamp(f, lo, hi) : lo;
+  /**
+   * x, a count of samples, rounded to [1, 2^30]; NaN 1 (fabs_below(): under -ffast-math a float compare can let
+   * NaN through), so that no setting makes a count out of an int's range
+   */
+  static OWL_INLINE int samples(float x){
+    return fabs_below(x, 1073741824.0f) ? std::max((int)(x + 0.5f), 1) : x > 0 ? 1073741824 : 1;
   }
 };
 
@@ -335,8 +338,8 @@ public:
   BassDrum909(float sr, uint32_t seed = 909);
   float getSampleRate() const { return sr; }
   // within [0, 0.45 fs]: the phase wraps at most once a sample
-  void setStartFrequency(float f){ start = DrumGuard::clamp(f, 0.0f, 0.45f * sr); }
-  void setEndFrequency(float f){ end = DrumGuard::clamp(f, 0.0f, 0.45f * sr); }
+  void setStartFrequency(float f){ start = std::clamp(f, 0.0f, 0.45f * sr); }
+  void setEndFrequency(float f){ end = std::clamp(f, 0.0f, 0.45f * sr); }
   float getStartFrequency() const { return start; }
   float getEndFrequency() const { return end; }
   /** The sweep's time constant (s) */
@@ -606,7 +609,7 @@ public:
   int getBursts() const { return bursts; }
   void setSpacing(float s){
     spacing = s;
-    spacingSamples = std::max((int)(s * sr + 0.5f), 1);
+    spacingSamples = DrumGuard::samples(s * sr);
   }
   /** Burst spacing in whole samples */
   int getSpacingSamples() const { return spacingSamples; }

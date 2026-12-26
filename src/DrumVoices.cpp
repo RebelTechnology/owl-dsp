@@ -2,7 +2,7 @@
 #include <string.h>
 
 void DrumResonator::setFrequency(float f, float sr){
-  float half = (float)M_PI * DrumGuard::clamp(f, 0.0f, 0.45f * sr) / sr;
+  float half = (float)M_PI * std::clamp(f, 0.0f, 0.45f * sr) / sr;
   e = 2 * sinf(half);
   c = cosf(half);
 }
@@ -22,9 +22,9 @@ void DrumBiquad::setHighpass(float fc, float q, float sr){
 }
 
 void DrumBiquad::prototype(float fc, float q, float sr, float& c, float& alpha){
-  float w = 2 * (float)M_PI * DrumGuard::clamp(fc, 1.0f, 0.49f * sr) / sr;
+  float w = 2 * (float)M_PI * std::clamp(fc, 1.0f, 0.49f * sr) / sr;
   c = cosf(w);
-  alpha = sinf(w) * 0.5f / DrumGuard::clamp(q, 0.05f, 1e6f);
+  alpha = sinf(w) * 0.5f / std::clamp(q, 0.05f, 1e6f);
 }
 
 void DrumBiquad::poles(float c, float alpha){
@@ -34,7 +34,7 @@ void DrumBiquad::poles(float c, float alpha){
 }
 
 void DrumOnePole::set(float fc, float sr){
-  fc = DrumGuard::clamp(fc, 0.0f, 0.49f * sr);
+  fc = std::clamp(fc, 0.0f, 0.49f * sr);
   a = fc >= 0.49f * sr ? 1.0f : 1 - expf(-2 * (float)M_PI * fc / sr);
 }
 
@@ -191,7 +191,9 @@ void HiHat::design(){
   static const float f808[OSCILLATORS] = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
   for(int k = 0; k < OSCILLATORS; ++k){
     // a floor for tune 0, where the squares stand still
-    float i = std::clamp(f808[k] * tune / sr, 1e-7f, 0.45f);
+    // NaN (a NaN tune) as inf: the edges' loop runs on it
+    float i = f808[k] * tune / sr;
+    i = is_finite(i) ? std::clamp(i, 1e-7f, 0.45f) : 0.45f;
     next[k] *= inc[k] / i; // the same phase to go to the edge
     inc[k] = i;
     half[k] = 0.5f / i;
@@ -409,7 +411,7 @@ void Tom::design(){
   const float* ratio = ratios();
   float g = 1 / sqrtf((float)modes), w = 1;
   for(size_t k = 0; k < modes; ++k){
-    float half = (float)M_PI * DrumGuard::clamp(frequency * ratio[k], 0.0f, 0.49f * sr) / sr;
+    float half = (float)M_PI * std::clamp(frequency * ratio[k], 0.0f, 0.49f * sr) / sr;
     float t60 = decay / powf(ratio[k], damping);
     target[k].e1 = 2 * sinf(half);
     target[k].r = DrumDecay::factor(t60, sr);
@@ -575,7 +577,7 @@ void TunedDrum::noteOn(float hz, float velocity){
     return;
   pendingOn = true;
   pendingOff = false;
-  pendingFrequency = DrumGuard::clamp(hz, 1.0f, 1e6f);
+  pendingFrequency = std::clamp(hz, 1.0f, 1e6f);
   pendingVelocity = velocity;
 }
 
@@ -584,7 +586,7 @@ void TunedDrum::process(float* out, size_t len){
     bool sounding = amp.getLevel() > 1e-4f;
     target = std::min(pendingFrequency, 0.45f * sr);
     if(glide > 0 && sounding){
-      glideLength = glideLeft = std::max((int)(glide * sr + 0.5f), 1);
+      glideLength = glideLeft = DrumGuard::samples(glide * sr);
       glideFrom = frequency;
       glideFactor = powf(target / frequency, 1.0f / glideLeft);
     }else{

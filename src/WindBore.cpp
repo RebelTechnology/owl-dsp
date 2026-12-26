@@ -1,13 +1,6 @@
 #include "WindBore.h"
 #include <string.h>
 
-void WindBore::guard(float* out, size_t len){
-  if(!fabs_below(fabsf(b1) + fabsf(ay1) + fabsf(dcy1) + fabsf(pm1) + fabsf(pressureNow), STATE_LIMIT)){
-    reset();
-    memset(out, 0, len * sizeof(float));
-  }
-}
-
 float WindBore::phaseDelayOnePole(float b, float w){
   // -arg((1 - b) / (1 - b e^-jw)) / w
   return atan2f(b * sinf(w), 1 - b * cosf(w)) / w;
@@ -34,13 +27,14 @@ void WindBore::design(){
   float w0 = 2 * (float)M_PI / period;
   lossDelay = phaseDelayOnePole(bp, w0);
   float rest = loopLength(period) - lossDelay;
-  int32_t M = std::max((int32_t)floorf(rest - 0.5f), (int32_t)1);
+  int32_t M = samples(rest - 0.5f, 1, (int32_t)maxPeriod);
   float D = rest - M;
   eta = sinf(0.5f * w0 * (1 - D)) / sinf(0.5f * w0 * (1 + D));
   loopDelay = M;
   // the jet's chunks read only samples already in its line: at least
-  // CHUNK + 2 behind
-  jetTarget = std::clamp(jetRatio * period, 2.0f, jet->getMaxDelay(CHUNK) - CHUNK);
+  // CHUNK + 2 behind; a NaN one (a NaN setting) takes the shortest, as it sets the chunks' length
+  float j = jetRatio * period;
+  jetTarget = is_finite(j) ? std::clamp(j, 2.0f, jet->getMaxDelay(CHUNK) - CHUNK) : 2.0f;
   stale = false;
 }
 
@@ -196,8 +190,6 @@ void WindBore::reset(){
 }
 
 void WindBore::process(const float* pressure, const float* noise, float* out, size_t len){
-  float* const out0 = out;
-  const size_t len0 = len;
   refresh();
   const float g = reflection, eta = this->eta, bp = this->bp;
   const float dcR = this->dcR, nl = noiseLevel;
@@ -274,7 +266,6 @@ void WindBore::process(const float* pressure, const float* noise, float* out, si
   this->ay1 = ay1;
   this->dcx1 = dcx1;
   this->dcy1 = dcy1;
-  guard(out0, len0);
 }
 
 WindBore* WindBore::create(float sr, float minFrequency){

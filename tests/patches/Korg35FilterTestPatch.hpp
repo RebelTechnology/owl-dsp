@@ -329,7 +329,7 @@ public:
           z->setDrive(3);
           z->reset();
         }
-        float in[32], out[32];
+        float in[32], out[32], ref[32];
         bool same = true;
         RandomSource rng(8);
         for(int k = 0; k < 300; ++k){
@@ -337,7 +337,8 @@ public:
             in[i] = rng.nextBipolar();
           a.process(in, out, 32);
           for(int i = 0; i < 32; ++i)
-            same = same && out[i] == b.process(in[i]);
+            ref[i] = b.process(in[i]);
+          same = sameSamples(ref, out, 32, 1e-4f) && same;
         }
         CHECK(same);
       }
@@ -375,7 +376,8 @@ public:
         bool same = true;
         for(int i = 0; i < 1000; ++i){
           float x = sinf(i * 0.3f);
-          same = same && a.process(x) == b.process(x);
+          float ya = a.process(x), yb = b.process(x);
+          same = same && (ya == yb || fastMathClose(ya, yb, 1e-6f));
         }
         CHECK(same);
       }
@@ -396,12 +398,76 @@ public:
         float peak = 0;
         for(int i = 0; i < 10 * (int)SR; ++i){
           float y = z.process(i < 24000 ? rng.nextBipolar() : 0.0f);
-          finite = finite && std::isfinite(y);
+          finite = finite && finiteSample(y);
           peak = max(peak, fabsf(y));
         }
         debugMessage("loud noise peak", peak);
         CHECK(finite);
         CHECK(peak < 4.0f);
+      }
+    }
+    {
+      TEST("Korg35Filter: hot input at extreme settings, finite and bounded");
+      // linear in the signal path, the saturation in the feedback: for input up to +-1e6 the output is within the
+      // input's level times the passband (1) and the feedback's 1 / drive, 1e7 with margin
+      for(int m = 0; m < 2; ++m){
+        for(float fc : {Korg35Filter::MIN_CUTOFF, SR}){
+          for(float d : {0.01f, 100.0f}){
+            Korg35Filter z(SR);
+            z.setMode((Korg35Filter::Mode)m);
+            z.setCutoff(fc);
+            z.setResonance(Korg35Filter::MAX_RESONANCE);
+            z.setDrive(d);
+            z.reset();
+            RandomSource rng(9);
+            float in[64], out[64];
+            // the longest run at the most extreme setting
+            int blocks = fc == SR && d == 100.0f ? 2 * (int)SR / 64 : (int)SR / 4 / 64;
+            bool bounded = true;
+            for(int b = 0; b < blocks; ++b){
+              for(int i = 0; i < 64; ++i)
+                in[i] = (b & 8) ? (i & 32 ? 1e6f : -1e6f) : rng.nextBipolar() * 1e6f;
+              z.process(in, out, 64);
+              bounded = bounded && boundedSamples(out, 64, 1e7f);
+            }
+            CHECK(bounded);
+          }
+        }
+      }
+      // extreme finite settings, one at a time, in blocks, per sample and with a cutoff per sample
+      const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f};
+      for(int m = 0; m < 2; ++m){
+        for(int which = 0; which < 3; ++which){
+          for(float v : extremes){
+            Korg35Filter z(SR);
+            z.setMode((Korg35Filter::Mode)m);
+            z.setResonance(1.2f);
+            switch(which){
+            case 0: z.setCutoff(v); break;
+            case 1: z.setResonance(v); break;
+            default: z.setDrive(v); break;
+            }
+            RandomSource rng(5);
+            float in[64], out[64], hz[64];
+            bool finite = true;
+            for(int b = 0; b < 40; ++b){
+              for(int i = 0; i < 64; ++i){
+                in[i] = rng.nextBipolar();
+                hz[i] = extremes[(b + i) & 3];
+              }
+              if(b < 20){
+                z.process(in, out, 64);
+              }else if(b < 30){
+                for(int i = 0; i < 64; ++i)
+                  out[i] = z.process(in[i]);
+              }else{
+                z.process(in, out, hz, 64);
+              }
+              finite = finite && boundedSamples(out, 64, 1e3f);
+            }
+            CHECK(finite);
+          }
+        }
       }
     }
   }

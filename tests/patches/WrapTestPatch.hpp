@@ -21,8 +21,8 @@ public:
       TEST("one size out: exact, as fmodf");
       for(int i = 0; i < 10000; ++i){
         float size = 1 + randf() * 1000;
-        float x = randf() * size;
-        CHECK_EQUAL(wrapf(x + size, size), fmodf(x + size, size));
+        float x = opaque(randf() * size + size);
+        CHECK_EQUAL(wrapf(x, size), fmodf(x, size));
         float y = -randf() * size;
         CHECK_EQUAL(wrapf(y, size), fmodf(y + size, size));
       }
@@ -63,6 +63,22 @@ public:
       CHECK(!fabs_below(-inf, 3.4e38f));
       CHECK(!fabs_below(nan, 3.4e38f));
       CHECK(!fabs_below(-nan, 3.4e38f));
+    }
+    {
+      TEST("is_finite");
+      volatile float zero = 0; // not folded under -ffast-math
+      const float nan = zero / zero, inf = 1 / zero;
+      CHECK(is_finite(0));
+      CHECK(is_finite(-0.0f));
+      CHECK(is_finite(1e-40f)); // denormal
+      CHECK(is_finite(-1e-40f));
+      CHECK(is_finite(1));
+      CHECK(is_finite(FLT_MAX));
+      CHECK(is_finite(-FLT_MAX));
+      CHECK(!is_finite(inf));
+      CHECK(!is_finite(-inf));
+      CHECK(!is_finite(nan));
+      CHECK(!is_finite(-nan));
     }
   }
 };

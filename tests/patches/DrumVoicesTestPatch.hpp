@@ -116,10 +116,10 @@ public:
       float ys[8];
       memcpy(ys, xs, sizeof(xs));
       DrumMath::drive(ys, 8, 0.6f, DrumMath::driveNorm(0.6f));
-      bool same = true;
+      float zs[8];
       for(int i = 0; i < 8; ++i)
-        same = same && ys[i] == DrumMath::drive(xs[i], 0.6f, DrumMath::driveNorm(0.6f));
-      CHECK(same);
+        zs[i] = DrumMath::drive(xs[i], 0.6f, DrumMath::driveNorm(0.6f));
+      CHECK(sameSamples(zs, ys, 8, 1e-6f));
     }
     {
       TEST("DrumBiquad");
@@ -561,7 +561,7 @@ public:
         hh.process(outs[3], 32); cp.process(outs[4], 32); tom->process(outs[5], 32);
         td.process(outs[6], 32);
         for(int i = 0; i < 7 * 32; ++i){
-          finite = finite && fabs_below(buf[i], FLT_MAX); // isfinite() folds to true under -ffast-math
+          finite = finite && is_finite(buf[i]); // isfinite() folds to true under -ffast-math
           top = max(top, fabsf(buf[i]));
         }
       }
@@ -571,36 +571,36 @@ public:
       CHECK(top < 20.0f);
     }
     {
-      TEST("extreme settings and non-finite inputs");
-      // the peak of n blocks of 64; FLT_MAX for a non-finite sample (fabs_below(): isfinite() and inf fold under
+      TEST("extreme settings, a velocity out of range, a NaN interval");
+      // the peak of n blocks of 64; FLT_MAX for a non-finite sample (is_finite(): isfinite() folds under
       // -ffast-math)
       auto run = [&](auto& v, int n){
         float m = 0;
         for(int b = 0; b < n; ++b){
           v.process(buf, 64);
           for(int i = 0; i < 64; ++i)
-            m = fabs_below(buf[i], FLT_MAX) ? max(m, fabsf(buf[i])) : FLT_MAX;
+            m = is_finite(buf[i]) ? max(m, fabsf(buf[i])) : FLT_MAX;
         }
         return m;
       };
       volatile float notANumber = NAN; // not a constant -ffast-math may fold
       const float nan = notANumber;
-      // a NaN velocity is ignored: the next hit sounds
-      SnareDrum sn(SR); sn.trigger(nan); run(sn, 2); sn.trigger(1);
+      // a velocity of 1e6 or more is ignored: the next hit sounds
+      SnareDrum sn(SR); sn.trigger(1e30f); CHECK(run(sn, 2) == 0); sn.trigger(1);
       CHECK(run(sn, 10) > 0.1f);
-      Tom* tom = Tom::create(SR); tom->trigger(nan); run(*tom, 2); tom->trigger(1);
+      Tom* tom = Tom::create(SR); tom->trigger(-1e6f); CHECK(run(*tom, 2) == 0); tom->trigger(1);
       float tp = run(*tom, 10);
       CHECK(tp > 0.1f && tp < 10);
-      BassDrum808 b8(SR); b8.trigger(nan); run(b8, 2); b8.trigger(1);
+      BassDrum808 b8(SR); b8.trigger(1e6f); CHECK(run(b8, 2) == 0); b8.trigger(1);
       float bp = run(b8, 10);
       CHECK(bp > 0.1f && bp < 10);
-      // a decay of 0 is silent soon, not lossless
+      // a decay of 0 is silent soon, not lossless (below 1e-6: with flush-to-zero off, a denormal tail may remain)
       BassDrum808 k0(SR); k0.setDecay(0); k0.trigger(1); run(k0, 10);
-      CHECK(run(k0, 10) == 0);
+      CHECK(run(k0, 10) < 1e-6f);
       SnareDrum s0(SR); s0.setToneDecay(0); s0.setSnappy(0); s0.trigger(1); run(s0, 10);
-      CHECK(run(s0, 10) == 0);
+      CHECK(run(s0, 10) < 1e-6f);
       tom->setDecay(0); tom->trigger(1); run(*tom, 10);
-      CHECK(run(*tom, 10) == 0);
+      CHECK(run(*tom, 10) < 1e-6f);
       Tom::destroy(tom);
       // frequencies above fs or below 0 keep the sine bounded
       BassDrum909 b9(SR); b9.setStartFrequency(100000); b9.trigger(1);
@@ -609,12 +609,184 @@ public:
       CHECK(run(b9n, 200) < 2);
       TunedDrum td(SR); td.setPunch(5); td.noteOn(20000, 1);
       CHECK(run(td, 20) < 2);
-      // a NaN interval leaves no hit at an undefined offset
+      // a NaN interval (NaN in is the caller's error, but it must not make an offset out of range) leaves no hit at
+      // an undefined offset
       Ratchet rt(SR); rt.setIntervalSamples(nan); rt.start(3);
       int hits = 0;
       rt.process(64, [&](size_t at, float){ CHECK(at < 64); ++hits; });
       CHECK(hits == 1);
       CHECK(rt.getIntervalSamples() == 16777216.0f);
+    }
+    {
+      TEST("DrumVoices: hot input at extreme settings, finite and bounded");
+      // every voice at the longest decays, the frequency range's ends, the highest Q, full drive, bend and punch,
+      // struck at velocities just under the 1e6 limit, again every 0.25 s and in rolls a sample apart
+      const float V = 9.9e5f;
+      bool ok = true;
+      float top = 0;
+      auto hot = [&](auto& v, auto strike){
+        for(int b = 0; b < 2 * (int)SR / 64; ++b){
+          if(b % (int)(SR / 4 / 64) == 0)
+            strike(b & 1 ? V : -V);
+          v.process(buf, 64);
+          // a resonator struck at v rings at v; the noise and the filters' unit peaks keep the rest of that order,
+          // and the hits that pile onto a lossless mode, 8 here (or 64, a sample apart), take it under 1e9
+          ok = ok && boundedSamples(buf, 64, 1e9f);
+          for(int i = 0; i < 64; ++i)
+            top = max(top, fabsf(buf[i]));
+        }
+      };
+      for(float f : {0.0f, 1e30f}){
+        BassDrum808 b8(SR); b8.setFrequency(f); b8.setDecay(1e30f); b8.setBend(10); b8.setClick(1); b8.setTone(1e30f);
+        hot(b8, [&](float v){ b8.trigger(v); });
+        BassDrum909 b9(SR); b9.setStartFrequency(f); b9.setEndFrequency(1e30f - f); b9.setDecay(1e30f);
+        b9.setSweep(1e30f); b9.setClickTime(1e30f); b9.setClick(1); b9.setDrive(1); b9.setTone(f);
+        hot(b9, [&](float v){ b9.trigger(v); });
+        SnareDrum sn(SR); sn.setFrequency(f); sn.setRatio(1e30f); sn.setToneDecay(1e30f); sn.setNoiseDecay(1e30f);
+        sn.setNoiseFilter(f, 1e6f); sn.setSnappy(1); sn.setModeLevel(1); sn.setToneLevel(1);
+        hot(sn, [&](float v){ sn.trigger(v); });
+        sn.setNoiseHighpass(true);
+        hot(sn, [&](float v){ sn.trigger(v); });
+        HiHat hh(SR); hh.setTune(f); hh.setNoise(1); hh.setLowBand(f, 1e6f, 1); hh.setHighBand(1e30f - f, 1e6f, 1);
+        hh.setHighpass(f); hh.setOpenDecay(1e30f); hh.setClosedDecay(1e30f); hh.setLowDecay(1e30f);
+        hot(hh, [&](float v){ hh.trigger(v, true); });
+        Clap cp(SR); cp.setBursts(1000); cp.setSpacing(0); cp.setBurstDecay(1e30f); cp.setTailDecay(1e30f);
+        cp.setTailLevel(1); cp.setFilter(f, 1e6f);
+        hot(cp, [&](float v){ cp.trigger(v); });
+        Tom* tom = Tom::create(SR); tom->setFrequency(f); tom->setDecay(1e30f); tom->setDamping(-1e30f);
+        tom->setBrightness(1); tom->setBend(10); tom->setSweep(1e30f);
+        hot(*tom, [&](float v){ tom->trigger(v); });
+        TunedDrum td(SR); td.setDecay(1e30f); td.setRelease(1e30f); td.setPunch(10); td.setPunchTime(1e30f);
+        td.setDrive(1); td.setGlide(1e30f);
+        hot(td, [&](float v){ td.noteOn(f, v); });
+        Ratchet rt(SR); rt.setIntervalSamples(1); rt.start(1 << 20, V, -V);
+        BassDrum808 roll(SR); roll.setFrequency(f); roll.setDecay(1e30f);
+        for(int b = 0; b < (int)SR / 64; ++b){
+          rt.render(roll, buf, 64);
+          ok = ok && boundedSamples(buf, 64, 1e12f); // 1e6 a hit, a hit a sample: under 1e11 in 1 s
+        }
+        Tom::destroy(tom);
+      }
+      CHECK(ok);
+      debugMessage("hot: log10 of the peak", log10f(top));
+      // each setter at extreme finite values, the rest at the defaults, struck at velocity 1
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f};
+      auto finite = [&](auto& v, auto strike){
+        bool f = true;
+        for(int b = 0; b < (int)SR / 4 / 64; ++b){
+          if(b == 0 || b == 100)
+            strike();
+          v.process(buf, 64);
+          f = f && finiteSamples(buf, 64);
+        }
+        return f;
+      };
+      for(float x : extremes){
+        for(int k = 0; k < 6; ++k){
+          BassDrum808 v(SR);
+          if(k == 0) v.setFrequency(x);
+          if(k == 1) v.setDecay(x);
+          if(k == 2) v.setBend(x);
+          if(k == 3) v.setClick(x);
+          if(k == 4) v.setTone(x);
+          bool f = finite(v, [&](){ v.trigger(1); });
+          CHECK(f);
+          if(!f) debugMessage("BassDrum808: setter, value", (float)k, x);
+        }
+        for(int k = 0; k < 9; ++k){
+          BassDrum909 v(SR);
+          if(k == 0) v.setStartFrequency(x);
+          if(k == 1) v.setEndFrequency(x);
+          if(k == 2) v.setSweep(x);
+          if(k == 3) v.setDecay(x);
+          if(k == 4) v.setClick(x);
+          if(k == 5) v.setClickTime(x);
+          if(k == 6) v.setTone(x);
+          if(k == 7) v.setDrive(x);
+          bool f = finite(v, [&](){ v.trigger(1); });
+          CHECK(f);
+          if(!f) debugMessage("BassDrum909: setter, value", (float)k, x);
+        }
+        for(int k = 0; k < 10; ++k){
+          SnareDrum v(SR);
+          if(k == 0) v.setFrequency(x);
+          if(k == 1) v.setRatio(x);
+          if(k == 2) v.setModeLevel(x);
+          if(k == 3) v.setToneLevel(x);
+          if(k == 4) v.setToneDecay(x);
+          if(k == 5) v.setSnappy(x);
+          if(k == 6) v.setNoiseFilter(x, 0.7f);
+          if(k == 7) v.setNoiseFilter(5000, x);
+          if(k == 8) v.setNoiseDecay(x);
+          bool f = finite(v, [&](){ v.trigger(1); });
+          CHECK(f);
+          if(!f) debugMessage("SnareDrum: setter, value", (float)k, x);
+        }
+        for(int k = 0; k < 13; ++k){
+          HiHat v(SR);
+          if(k == 0) v.setTune(x);
+          if(k == 1) v.setNoise(x);
+          if(k == 2) v.setLowBand(x, 1, 1);
+          if(k == 3) v.setLowBand(1000, x, 1);
+          if(k == 4) v.setLowBand(1000, 1, x);
+          if(k == 5) v.setHighBand(x, 1, 1);
+          if(k == 6) v.setHighBand(8000, x, 1);
+          if(k == 7) v.setHighBand(8000, 1, x);
+          if(k == 8) v.setHighpass(x);
+          if(k == 9) v.setClosedDecay(x);
+          if(k == 10) v.setOpenDecay(x);
+          if(k == 11) v.setLowDecay(x);
+          bool f = finite(v, [&](){ v.trigger(1, k == 10); });
+          CHECK(f);
+          if(!f) debugMessage("HiHat: setter, value", (float)k, x);
+        }
+        for(int k = 0; k < 7; ++k){
+          Clap v(SR);
+          if(k == 0) v.setSpacing(x);
+          if(k == 1) v.setBurstDecay(x);
+          if(k == 2) v.setTailDecay(x);
+          if(k == 3) v.setTailLevel(x);
+          if(k == 4) v.setFilter(x, 1);
+          if(k == 5) v.setFilter(1000, x);
+          bool f = finite(v, [&](){ v.trigger(1); });
+          CHECK(f);
+          if(!f) debugMessage("Clap: setter, value", (float)k, x);
+        }
+        for(int k = 0; k < 7; ++k){
+          Tom* v = Tom::create(SR);
+          if(k == 0) v->setFrequency(x);
+          if(k == 1) v->setDecay(x);
+          if(k == 2) v->setDamping(x);
+          if(k == 3) v->setBrightness(x);
+          if(k == 4) v->setBend(x);
+          if(k == 5) v->setSweep(x);
+          bool f = finite(*v, [&](){ v->trigger(1); });
+          CHECK(f);
+          if(!f) debugMessage("Tom: setter, value", (float)k, x);
+          Tom::destroy(v);
+        }
+        for(int k = 0; k < 8; ++k){
+          TunedDrum v(SR);
+          if(k == 0) v.setGlide(x);
+          if(k == 1) v.setPunch(x);
+          if(k == 2) v.setPunchTime(x);
+          if(k == 3) v.setDecay(x);
+          if(k == 4) v.setRelease(x);
+          if(k == 5) v.setDrive(x);
+          // a glide needs a note sounding: the second note glides from the first
+          bool f = finite(v, [&](){ v.noteOn(k == 6 ? x : 100, 1); if(k == 7) v.noteOff(); });
+          CHECK(f);
+          if(!f) debugMessage("TunedDrum: setter, value", (float)k, x);
+        }
+        Ratchet rt(SR);
+        rt.setTempo(x, x);
+        rt.start(4);
+        int hits = 0;
+        rt.process(64, [&](size_t at, float){ CHECK(at < 64); ++hits; });
+        CHECK(hits >= 1);
+        rt.setInterval(x);
+        CHECK(rt.getIntervalSamples() >= 1 && rt.getIntervalSamples() <= 16777216.0f);
+      }
     }
     delete[] buf;
     delete[] other;

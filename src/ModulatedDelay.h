@@ -69,6 +69,8 @@ private:
 public:
   /** Most samples between two control points */
   static constexpr size_t CONTROL = 32;
+  /** Most taps of a stride move */
+  static constexpr int MAX_TAPS = 1 << 24;
 
   /** The pitch deviation, in cents, of a read moving r samples per sample */
   static float centsForRate(float r){
@@ -146,7 +148,9 @@ private:
   void startMove(){
     float distance = pending.difference(centre);
     if(stride > 0 && fabsf(distance) >= stride){
-      taps = (int)ceilf(fabsf(distance) / stride);
+      // at most MAX_TAPS: a tiny stride would overflow the int (NaN too)
+      float k = ceilf(fabsf(distance) / stride);
+      taps = fabs_below(k, (float)MAX_TAPS) ? (int)k : MAX_TAPS;
       tapStep = distance / taps;
       position = 0;
       positionStep = taps / strideSamples;
@@ -251,7 +255,8 @@ public:
 
   /** The LFO's peak excursion in samples, either side of the centre */
   void setDepth(float samples){
-    depth = samples;
+    // within a DelayTime's range, so that the centre plus the excursion converts to one
+    depth = std::clamp(samples, -DelayTime::MAX_SAMPLES, DelayTime::MAX_SAMPLES);
   }
 
   float getDepth() const {

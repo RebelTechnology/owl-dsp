@@ -138,6 +138,11 @@ public:
    * (1.0 V RMS, 1 V = full scale)
    */
   static constexpr float C11_COMPANDER_REF = 0.904f;
+  /** the range of setCompanderReference() */
+  static constexpr float MIN_COMPANDER_REF = 1e-3f;
+  static constexpr float MAX_COMPANDER_REF = 1e3f;
+  /** the most bucket noise, RMS: full scale */
+  static constexpr float MAX_NOISE = 1.0f;
   /** the range of setFixedFilterScale() */
   static constexpr float MIN_FIXED_SCALE = 0.25f;
   static constexpr float MAX_FIXED_SCALE = 2.0f;
@@ -560,13 +565,15 @@ public:
 
   /** The clock in Hz, clamped to MIN_CLOCK..MAX_CLOCK. */
   void setClock(float hz){
-    hz = hz < MIN_CLOCK ? MIN_CLOCK : hz > MAX_CLOCK ? MAX_CLOCK : hz;
+    // on the bits for the upper end: a NaN clock would never end process()'s clock loop, and under -ffast-math a
+    // float compare can let NaN through
+    hz = fabs_below(hz, MAX_CLOCK) ? std::max(hz, MIN_CLOCK) : hz > 0 ? MAX_CLOCK : MIN_CLOCK;
     if(hz == clock)
       return;
     clock = hz;
     float fc = ratio > 0 ? ratio * clock : maxCutoff;
     fc = fc > maxCutoff ? maxCutoff : fc;
-    cutoff = fc > CUTOFF_LIMIT * sr ? CUTOFF_LIMIT * sr : fc;
+    cutoff = std::clamp(fc, 0.0f, CUTOFF_LIMIT * sr); // a negative cutoff would be an unstable pole
     updateCoefficients();
   }
 
@@ -647,7 +654,8 @@ public:
 
   /** The compander's detector time constant, seconds. */
   void setCompanderTime(float seconds){
-    compCoeff = expf(-1.0f / (seconds * sr));
+    // under 1/80 of a sample, e^-80: 0 in effect, and within fast_expf()'s range (owlmath.h); a negative time would grow
+    compCoeff = expf(-1.0f / std::max(seconds * sr, 0.0125f));
   }
 
   /**
@@ -657,10 +665,11 @@ public:
    * compressed signal higher against the bucket noise (the line's
    * signal-to-noise ratio up by 10 log10 of the ratio of REFs) and the
    * compressor's floor at REF COMPANDER_FLOOR. The round trip's gain does
-   * not change. Takes effect at once.
+   * not change. Held within MIN_COMPANDER_REF to MAX_COMPANDER_REF; 0 or
+   * less is COMPANDER_REF. Takes effect at once.
    */
   void setCompanderReference(float ref){
-    float r = ref > 0 ? ref : COMPANDER_REF;
+    float r = ref > 0 ? std::clamp(ref, MIN_COMPANDER_REF, MAX_COMPANDER_REF) : COMPANDER_REF;
     if(r == compRef)
       return;
     // carry the envelopes over to the new level: avg|v| scales as sqrt(REF)
@@ -684,9 +693,9 @@ public:
     return envComp;
   }
 
-  /** Bucket noise, RMS (0 off). */
+  /** Bucket noise, RMS (0 off), at most MAX_NOISE. */
   void setNoise(float rms){
-    noiseAmp = rms * 1.7320508f;
+    noiseAmp = std::min(rms, MAX_NOISE) * 1.7320508f;
   }
 
   /**

@@ -282,5 +282,57 @@ public:
       ModAllpass<LINEAR_INTERPOLATION>::destroy(rnd);
       ModAllpass<THIRAN_INTERPOLATION>::destroy(thi);
     }
+    {
+      TEST("Allpass: hot input at extreme settings, finite and bounded");
+      // +-1e6 in, X; a gain past MAX_GAIN is held at it. v = x + g u is within X / (1 - |g|) and the output within
+      // 2 X / (1 - |g|), 3.4e13 at MAX_GAIN, for any read whose weights sum to at most 1 (integer, linear); a
+      // nested allpass within the product of two such bounds
+      Allpass<>* held = Allpass<>::create(100, DelayTime(50.0f), 1e30f);
+      CHECK_EQUAL(held->getGain(), Allpass<>::MAX_GAIN);
+      Allpass<>::destroy(held);
+      const float X = 1e6f, bound = 2 * X / (1 - Allpass<>::MAX_GAIN);
+      Allpass<NO_INTERPOLATION>* a = Allpass<NO_INTERPOLATION>::create(4096, DelayTime::held(1e30f), 1e30f);
+      Allpass<THIRAN_INTERPOLATION>* th = Allpass<THIRAN_INTERPOLATION>::create(4096, DelayTime::held(-1e30f), -1e30f);
+      Allpass<NO_INTERPOLATION>* inner = Allpass<NO_INTERPOLATION>::create(DelayTime(37.0f), -1e30f);
+      NestedAllpass<Allpass<NO_INTERPOLATION>>* nest =
+        NestedAllpass<Allpass<NO_INTERPOLATION>>::create(DelayTime(113.0f), 1e30f, inner);
+      ModAllpass<LINEAR_INTERPOLATION>* ma = ModAllpass<LINEAR_INTERPOLATION>::create(SR, 1000, 900, 1e30f, 4096);
+      const float x[] = {0, 1e-30f, 1e30f, -1e30f, 1, 20000, -5, 4000};
+      float in[64], out[64];
+      bool ok = true;
+      for(int b = 0; b < 1500; ++b){ // 2 s
+        if(b % 10 == 0){
+          int k = b / 10;
+          a->setDelay(DelayTime::held(x[k % 8]));
+          th->setDelay(DelayTime::held(x[(k + 1) % 8]));
+          ma->setCentre(x[(k + 2) % 8]);
+          ma->setDepth(x[(k + 3) % 8]);
+          ma->setRate(x[(k + 4) % 8]);
+          ma->setPhase(x[(k + 5) % 8]);
+          ma->setGain(k & 1 ? 1e30f : -1e30f);
+        }
+        for(int i = 0; i < 64; ++i)
+          in[i] = hotSample(X);
+        a->process(in, out, 64);
+        ok = ok && boundedSamples(out, 64, bound);
+        th->process(in, out, 64);
+        ok = ok && is_finite(out[63]); // Thiran's recursive read is outside the bound above
+        nest->process(in, out, 64);
+        ok = ok && boundedSamples(out, 64, bound * bound);
+        if(b & 1)
+          ma->process(in, out, 64);
+        else
+          ma->process(in, out, 64, x[(b / 2) % 8]);
+        ok = ok && boundedSamples(out, 64, bound);
+        float y = th->process(in[0]);
+        ok = ok && is_finite(y);
+      }
+      CHECK(ok);
+      Allpass<NO_INTERPOLATION>::destroy(a);
+      Allpass<THIRAN_INTERPOLATION>::destroy(th);
+      NestedAllpass<Allpass<NO_INTERPOLATION>>::destroy(nest);
+      Allpass<NO_INTERPOLATION>::destroy(inner);
+      ModAllpass<LINEAR_INTERPOLATION>::destroy(ma);
+    }
   }
 };

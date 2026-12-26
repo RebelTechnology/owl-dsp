@@ -61,6 +61,7 @@ public:
     testTimeout();
     testLoop();
     testBlocks();
+    testHot();
   }
 
   void testCurves(){
@@ -511,5 +512,51 @@ public:
     CHECK(same);
     delete[] ya;
     delete[] yb;
+  }
+
+  void testHot(){
+    TEST("StepLfo: hot input at extreme settings, finite and bounded");
+    // tempos, glides, levels, timeouts and amplitudes of +-1e30, 0 and 1e-30 (clamped where they have a range),
+    // the extreme sync ratios, internal and external clocks: finite, within 3 times the amplitude (a level of at most
+    // 1, and a glide from the last output, at most 2 away from the next curve's start)
+    const float E[] = {1e30f, -1e30f, 0, 1e-30f, 1, 0.5f};
+    StepLfo* l = StepLfo::create(SR);
+    float y[64];
+    bool ok = true;
+    for(int e = 0; e < 216; ++e){
+      l->setTempo(E[e % 6]);
+      l->setGlide(E[(e / 6) % 6]);
+      l->setClockTimeout(E[(e / 36) % 6]);
+      const float a = E[(e + 1) % 6];
+      l->setAmplitude(a);
+      l->setSync(e & 1 ? StepLfo::MAX_RATIO : 1, e & 2 ? StepLfo::MAX_RATIO : 1);
+      l->setClockPpqn(e & 4 ? 96 : 1);
+      l->setLoop(0, e % StepLfo::MAX_STEPS);
+      for(int i = 0; i < StepLfo::MAX_STEPS; ++i)
+        l->setStep(i, E[(i + e) % 6] * (i & 1 ? -1 : 1), (StepLfo::Curve)((i + e) % StepLfo::CURVE_COUNT));
+      const float bound = max(3.0001f * fabsf(a), 1e-30f);
+      for(int b = 0; b < 20; ++b){
+        if(e & 8)
+          l->tick();
+        if(b == 10)
+          l->gate(true);
+        l->generate(FloatArray(y, 64));
+        for(int i = 0; i < 64; ++i)
+          ok = ok && fabs_below(y[i], bound);
+      }
+      l->gate(false);
+    }
+    // 3 s at the fastest steps, glide on every one
+    l->setAmplitude(1);
+    l->setTempo(StepLfo::MAX_BPM);
+    l->setSync(1, StepLfo::MAX_RATIO);
+    l->setGlide(1);
+    l->reset();
+    for(int b = 0; b < 3 * SR / 64; ++b){
+      l->generate(FloatArray(y, 64));
+      ok = ok && TestPatch::boundedSamples(y, 64, 3.0001f);
+    }
+    CHECK(ok);
+    StepLfo::destroy(l);
   }
 };

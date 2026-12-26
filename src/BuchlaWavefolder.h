@@ -1,6 +1,7 @@
 #ifndef __Folder259_h__
 #define __Folder259_h__
 
+#include <algorithm>
 #include "owlmath.h"
 #include "SignalProcessor.h"
 
@@ -92,6 +93,15 @@ public:
   static constexpr double RF2 = 1.2e6, C_TONE = 100e-12, R63 = 240e3, RAIL = 6.0;
   static constexpr float TONE_HZ = (float)(1.0 / (2.0 * M_PI * RF2 * C_TONE));
   static constexpr float OUTPUT_GAIN = 0.2f;
+  /**
+   * The largest |Vin| the fold takes, input +-1e6 at a drive of MAX_DRIVE:
+   * past the last cell the map is linear (slope SLOPE, so the output
+   * follows the input), and the means' squares and cubes of a larger Vin
+   * could overflow. setDrive() holds the drive within +-MAX_DRIVE; keep a
+   * per-sample drive within it too.
+   */
+  static constexpr float MAX_VOLTS = 1e12f;
+  static constexpr float MAX_DRIVE = 1e6f;
   // the halfband's nonzero taps on one side of its centre (0.5), nearest
   // first: odd offsets 1, 3, ..., 2 HB_TAPS - 1, summing to 0.25
   static constexpr int HB_TAPS = 10;
@@ -117,9 +127,9 @@ public:
     return oversample == 2 ? 2 * HB_TAPS - 1.5f + 0.5f * adaaDelay : adaaDelay;
   }
 
-  /** Volts per unit input */
+  /** Volts per unit input, held within +-MAX_DRIVE */
   void setDrive(float d){
-    drive = d;
+    drive = std::clamp(d, -MAX_DRIVE, MAX_DRIVE);
   }
   float getDrive() const {
     return drive;
@@ -244,7 +254,7 @@ public:
     processBlock(input, output, drive, len);
   }
 
-  /** With the drive given per sample (the stored drive is left as it is) */
+  /** With the drive given per sample, within +-MAX_DRIVE (the stored drive is left as it is) */
   void process(const float* input, float* output, const float* driveIn, size_t len){
     processBlock(input, output, driveIn, len);
   }

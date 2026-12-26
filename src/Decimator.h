@@ -84,7 +84,7 @@ public:
   }
 
   void setSampleRate(float sr){
-    fs = sr;
+    fs = std::max(sr, MIN_RATE); // the rate's range, MIN_RATE to fs, is never empty
     setRate(rate);
   }
   float getSampleRate() const {

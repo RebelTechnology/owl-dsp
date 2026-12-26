@@ -26,10 +26,10 @@ enum ParamMode {
 
 /**
  * One parameter's response: maps a normalised setting in [0, 1] onto
- * [min, max] (skew as getFloatParameter: LIN 1, EXP 0.5, LOG 2; the value
- * is min + (max - min) x^(1/skew)) and moves the value to it by its
- * ParamMode. Its settings come from a knob (setControl(), with soft
- * takeover) or from a preset, macro or morph (setValue()).
+ * [min, max] (skew as getFloatParameter: LIN 1, EXP 0.5, LOG 2, at least
+ * MIN_SKEW; the value is min + (max - min) x^(1/skew)) and moves the value
+ * to it by its ParamMode. Its settings come from a knob (setControl(),
+ * with soft takeover) or from a preset, macro or morph (setValue()).
  *
  * GLIDE wraps SmoothValue, on the distance d from the value to its target
  * x: d = lambda d per sample, lambda = exp(-1/(tau sr)), y = x + d, so a
@@ -94,6 +94,10 @@ public:
    */
   static constexpr float DEFAULT_TAKEOVER = 0.002f;
   static constexpr float SETTLE = 1e-6f;
+  /** The smallest skew: a power of 1000. At 0 or below the map would divide by 0 or reach inf at x = 0 */
+  static constexpr float MIN_SKEW = 0.001f;
+  /** The longest crossfade, in samples */
+  static constexpr size_t MAX_FADE_LENGTH = (size_t)1 << 24;
 
 private:
   ParamMode mode;
@@ -185,7 +189,7 @@ private:
 
 public:
   ParamResponse(ParamMode mode, float min, float max, float init, float sr, float skew = 1.0f)
-    : mode(mode), sr(sr), minimum(min), maximum(max), skew(skew), target(init),
+    : mode(mode), sr(sr), minimum(min), maximum(max), skew(skew > MIN_SKEW ? skew : MIN_SKEW), target(init),
       takeover(true), knob(DEFAULT_TAKEOVER, init), lastKnob(init), haveKnob(false),
       stiff(DEFAULT_HYSTERESIS, init), distance(0.0f, 0.0f), glideTime(DEFAULT_GLIDE),
       goal(0), settle(0), blockLength(0), blockLambda(0), law(XFADE_EQUAL_POWER),
@@ -227,7 +231,7 @@ public:
   void setRange(float min, float max, float sk = 1.0f){
     minimum = min;
     maximum = max;
-    skew = sk;
+    skew = sk > MIN_SKEW ? sk : MIN_SKEW;
     updateSettle();
     apply(target, false);
   }
@@ -267,8 +271,11 @@ public:
     fadeLength = steps;
   }
 
+  /** CROSSFADE's fade time, up to MAX_FADE_LENGTH samples */
   void setFadeTime(float seconds){
-    setFadeLength(seconds > 0 ? (size_t)(seconds * sr + 0.5f) : 0);
+    // fabs_below(): under -ffast-math a float compare can let NaN through to the conversion
+    const float n = seconds * sr + 0.5f;
+    setFadeLength(!(n >= 1.0f) ? 0 : fabs_below(n, (float)MAX_FADE_LENGTH) ? (size_t)n : MAX_FADE_LENGTH);
   }
 
   size_t getFadeLength() const {

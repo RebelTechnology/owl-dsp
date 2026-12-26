@@ -65,7 +65,12 @@ public:
   /** Frequency in Hz; a change keeps the current phase */
   void setFrequency(float hz){
     freq = hz;
-    float w = 2 * float(M_PI) * hz / sr;
+    // a turn or more a sample is the same rotation as its fraction: on Cortex-M sinf() of a large argument is far
+    // from sin(), and an inconsistent rotation would grow the phasor
+    float f = hz / sr;
+    if(!(fabsf(f) < 1.0f))
+      f = wrapf(f, 1.0f);
+    float w = 2 * float(M_PI) * f;
     float h = sinf(0.5f * w);
     c1 = -2.0f * h * h;
     s1 = sinf(w);
@@ -77,6 +82,8 @@ public:
   }
   /** Phase in radians: the output becomes (cos(phase), sin(phase)) */
   void setPhase(float phase){
+    if(!(fabsf(phase) <= 2 * float(M_PI))) // as setFrequency(): a large argument
+      phase = wrapf(phase, 2 * float(M_PI));
     re = cosf(phase);
     im = sinf(phase);
   }

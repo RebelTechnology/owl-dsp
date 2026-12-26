@@ -315,7 +315,7 @@ public:
         float peak = 0;
         bool finite = true;
         for(size_t i = 0; i < N; ++i){
-          finite = finite && isfinite(y[i]);
+          finite = finite && finiteSample(y[i]);
           peak = max(peak, fabsf(y[i]));
         }
         CHECK(finite);
@@ -347,10 +347,7 @@ public:
           d->reset();
           for(size_t i = 0; i < n; i += len)
             d->process(x + i, out + i, min(len, n - i));
-          bool same = true;
-          for(size_t i = 0; i < n; ++i)
-            same = same && out[i] == ref[i];
-          CHECK(same);
+          CHECK(sameSamples(ref, out, n, 1e-4f));
         }
         d->reset();
         d->process(x, ref, hz, n);
@@ -358,10 +355,7 @@ public:
           d->reset();
           for(size_t i = 0; i < n; i += len)
             d->process(x + i, out + i, hz + i, min(len, n - i));
-          bool same = true;
-          for(size_t i = 0; i < n; ++i)
-            same = same && out[i] == ref[i];
-          CHECK(same);
+          CHECK(sameSamples(ref, out, n, 1e-4f));
         }
         CHECK_EQUAL(d->getCutoff(), hz[n - DiodeLadderFilter::SUBBLOCK]);
         DiodeLadderFilter::destroy(d);
@@ -372,5 +366,70 @@ public:
       delete[] out;
     }
     delete[] y;
+    {
+      TEST("DiodeLadderFilter: hot input at extreme settings, finite and bounded");
+      // the tanh bounds the loop's u by 1, so the output is bounded for any finite input and drive: within 10
+      const size_t n = 64;
+      float in[n], out[n], hz[n];
+      for(int hq = 0; hq < 2; ++hq){
+        for(int comp = 0; comp < 2; ++comp){
+          for(float fc : {DiodeLadderFilter::MIN_CUTOFF, SR}){
+            for(float fh : {0.0f, SR}){
+              DiodeLadderFilter d(SR);
+              d.setHighQuality(hq);
+              d.setResonanceCompensation(comp);
+              d.setCutoff(fc);
+              d.setFeedbackHighpass(fh);
+              d.setResonance(DiodeLadderFilter::MAX_RESONANCE);
+              d.setDrive(100);
+              // the longest run at the most extreme setting
+              int blocks = hq && comp && fc == SR && fh == 0 ? 2 * (int)SR / n : (int)SR / 4 / n;
+              bool bounded = true;
+              for(int b = 0; b < blocks; ++b){
+                for(size_t i = 0; i < n; ++i)
+                  in[i] = (b & 8) ? (i & 32 ? 1e30f : -1e30f) : hotSample(1e30f);
+                d.process(in, out, n);
+                bounded = bounded && boundedSamples(out, n, 10);
+              }
+              CHECK(bounded);
+            }
+          }
+        }
+      }
+      // extreme finite settings, one at a time, in blocks, per sample and with a cutoff per sample
+      const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f};
+      for(int hq = 0; hq < 2; ++hq){
+        for(int which = 0; which < 4; ++which){
+          for(float v : extremes){
+            DiodeLadderFilter d(SR);
+            d.setHighQuality(hq);
+            d.setResonance(1.5f);
+            switch(which){
+            case 0: d.setCutoff(v); break;
+            case 1: d.setResonance(v); break;
+            case 2: d.setDrive(v); break;
+            default: d.setFeedbackHighpass(v); break;
+            }
+            bool finite = true;
+            for(int b = 0; b < 40; ++b){
+              for(size_t i = 0; i < n; ++i){
+                in[i] = hotSample(1);
+                hz[i] = extremes[(b + i) & 3];
+              }
+              if(b < 20){
+                d.process(in, out, n);
+              }else if(b < 30){
+                for(size_t i = 0; i < n; ++i)
+                  out[i] = d.tick(in[i]);
+              }else{
+                d.process(in, out, hz, n);
+              }
+              finite = finite && boundedSamples(out, n, 10);
+            }
+            CHECK(finite);
+          }
+        }
+      }
+    }
   }
 };

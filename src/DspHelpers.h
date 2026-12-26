@@ -44,7 +44,7 @@ static OWL_INLINE void firstOrderLowShelf(float* c, float gl, float gh, float t)
 static inline bool isPrime(int32_t n){
   if(n < 2)
     return false;
-  for(int32_t d = 2; d * d <= n; ++d)
+  for(int32_t d = 2; (int64_t)d * d <= n; ++d) // in 64 bits: d * d would overflow for a prime near INT32_MAX
     if(n % d == 0)
       return false;
   return true;

@@ -12,8 +12,10 @@ SRC       = src
 CPP_SRC   = $(wildcard $(SRC)/*.cpp)
 C_SRC     = $(wildcard $(SRC)/*.c) third_party/kissfft/kiss_fft.c
 CPPFLAGS += -I$(SRC) -Ithird_party/kissfft -Ithird_party -include stddef.h
-CFLAGS   += -std=gnu11 -O2
-CXXFLAGS += -std=gnu++17 -O2 -fno-exceptions -fno-rtti
+# CFLAGS and CXXFLAGS from the environment follow the Makefile's own, so that they can override them (-O3 over -O2);
+# on the make line they replace them
+CFLAGS   := -std=gnu11 -O2 $(CFLAGS)
+CXXFLAGS := -std=gnu++17 -O2 -fno-exceptions -fno-rtti $(CXXFLAGS)
 ifeq ($(TARGET),web)
 CC  = emcc
 CXX = em++

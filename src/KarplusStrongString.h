@@ -136,8 +136,6 @@ public:
   static constexpr int32_t TICK_SPREAD = 64;
   /** processBowed()'s shortest chunk; under it, it runs tick()s */
   static constexpr size_t BOW_CHUNK = 3;
-  /** A process() that leaves the loop's state above this, or NaN, resets the string */
-  static constexpr float STATE_LIMIT = 1e9f;
 
 private:
   /**
@@ -261,9 +259,26 @@ private:
   // processBowed()'s tap reads
   float tapA[CHUNK], tapB[CHUNK];
 
-  /** x held to [lo, hi]; NaN or inf: lo (a float compare can't test for NaN under -ffast-math) */
+  /**
+   * x clamped to [lo, hi]; NaN or inf lo (is_finite(): under -ffast-math a float compare can let NaN through), for
+   * the settings that make the loop's and the comb's delays, so that those stay finite and the reads a sample at a
+   * time need no check
+   */
   static float hold(float x, float lo, float hi){
-    return fabs_below(x, 1e30f) ? std::clamp(x, lo, hi) : lo;
+    return is_finite(x) ? std::clamp(x, lo, hi) : lo;
+  }
+
+  /**
+   * x, a count of samples, truncated to [lo, hi]; NaN lo (fabs_below(): under -ffast-math a float compare can let
+   * NaN through), so that a NaN setting never makes a length or an index
+   */
+  static int32_t samples(float x, int32_t lo, int32_t hi){
+    return fabs_below(x, (float)hi) ? std::max((int32_t)x, lo) : x > 0 ? hi : lo;
+  }
+
+  /** x clamped to [lo, hi]; NaN lo, for a delay or a read point */
+  static float delayIn(float x, float lo, float hi){
+    return is_finite(x) ? std::clamp(x, lo, hi) : lo;
   }
 
   static float phaseDelayOnePole(float b, float w);
@@ -291,7 +306,7 @@ private:
       // at least 2: Hermite reads a sample newer than its delay, so a
       // shorter comb would take this sample's input, which a same-sample
       // read (readPickTap(), one less, before the write) doesn't have yet
-      float d = std::clamp(position * period, 2.0f, pick->getMaxDelay());
+      float d = delayIn(position * period, 2.0f, pick->getMaxDelay());
       pickDelay = DelayTime(d);
       pickTapDelay = DelayTime(d - 1);
     }
@@ -395,9 +410,9 @@ public:
     return period;
   }
 
-  /** T60 of the fundamental, s; <= 0 (or NaN or inf) for the longest the loop allows */
+  /** T60 of the fundamental, s; <= 0 for the longest the loop allows */
   void setDecay(float t60){
-    decay = fabs_below(t60, 1e30f) ? t60 : 0.0f;
+    decay = t60;
     loopStale = true;
   }
 
@@ -427,13 +442,13 @@ public:
 
   /** Pick direction p in [0, 0.95]: the excitation one-pole's pole */
   void setPickDirection(float p){
-    direction = hold(p, 0.0f, MAX_PICK_DIRECTION);
+    direction = std::clamp(p, 0.0f, MAX_PICK_DIRECTION);
     pp = direction;
   }
 
   /** Dynamics level L in [0, 1]: softer is quieter and darker */
   void setLevel(float L){
-    level = hold(L, 0.0f, 1.0f);
+    level = std::clamp(L, 0.0f, 1.0f);
     updateDynamics();
   }
 
@@ -467,7 +482,7 @@ public:
   void pluck(float velocity = 1){
     refresh();
     setLevel(velocity);
-    burst = (int32_t)(period + 0.5f);
+    burst = samples(period + 0.5f, 0, (int32_t)maxPeriod + 1);
   }
 
   /** Clears the string, the excitation filters and any burst */
@@ -500,16 +515,8 @@ public:
    * phase delay at the mode nearer
    */
   float readTap(float d){
-    if(!held)
-      refresh();
-    float k = std::clamp(d - filterDelay - 1, 0.0f, maxPeriod);
-    int32_t i = (int32_t)k;
-    float f = k - i;
-    if(resting)
-      restLoop(i, i + 1);
-    float a = line->read(DelayTime(i, 0.0f));
-    float b = line->read(DelayTime(i + 1, 0.0f));
-    return rho * (a + f * (b - a));
+    // NaN to 0 ahead of the index's conversion
+    return readLoop(is_finite(d) ? d : 0.0f);
   }
 
   /**
@@ -535,7 +542,7 @@ public:
     float t = readReturn();
     if(!comb)
       return t;
-    return t - readPickTap() - readTap(period - pickDelay.toFloat());
+    return t - readPickTap() - readLoop(period - pickDelay.toFloat());
   }
 
   /** One sample of process(): the output for the input in */
@@ -544,12 +551,19 @@ public:
   }
 
 private:
-  /**
-   * A block that leaves the loop's state above STATE_LIMIT, or NaN (a NaN or
-   * inf input), would hold it there for good: it resets the string instead
-   * and the block is silent
-   */
-  void guard(float* out, size_t len);
+  /** readTap() of a finite d (the settings keep period and the pick delay finite) */
+  float readLoop(float d){
+    if(!held)
+      refresh();
+    float k = std::clamp(d - filterDelay - 1, 0.0f, maxPeriod);
+    int32_t i = (int32_t)k;
+    float f = k - i;
+    if(resting)
+      restLoop(i, i + 1);
+    float a = line->read(DelayTime(i, 0.0f));
+    float b = line->read(DelayTime(i + 1, 0.0f));
+    return rho * (a + f * (b - a));
+  }
 
   __attribute__((noinline)) float tickResting(float in){
     return tickSample<true>(in);
@@ -623,8 +637,6 @@ public:
    */
   template<class Junction>
   void processBowed(Junction&& junction, const float* in, float* out, size_t len){
-    float* const out0 = out;
-    const size_t len0 = len;
     refresh();
     held = false;
     // readTap(period - pickDelay), the wave from the bridge side
@@ -642,7 +654,6 @@ public:
         float e = junction(readBowVelocity());
         out[i] = tick(in ? in[i] + e : e);
       }
-      guard(out0, len0);
       return;
     }
     const int32_t n0 = (int32_t)std::min(len, (size_t)0x40000000);
@@ -723,7 +734,6 @@ public:
     this->l1 = l1;
     this->dcx1 = dcx1;
     this->dcy1 = dcy1;
-    guard(out0, len0);
   }
 
   template<class Junction>

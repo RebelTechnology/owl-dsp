@@ -535,6 +535,44 @@ public:
     ModulatedFDN<N>::destroy(b);
   }
 
+  void testHot(){
+    TEST("ModulatedFDN: hot input at extreme settings, finite and bounded");
+    // frozen and 1e30 s, the deepest and fastest modulation the lines allow, every interpolation
+    bool ok = true;
+    for(float t60 : {infinity(), 1e30f}){
+      for(InterpolationMethod im : {LINEAR_INTERPOLATION, HERMITE_INTERPOLATION, LAGRANGE3_INTERPOLATION}){
+        ModulatedFDN<8>* m = ModulatedFDN<8>::create(SR);
+        m->setT60(t60);
+        m->setModulationInterpolation(im);
+        m->setModulation(1e30f, 1e30f);
+        m->setModulationRateLimit(1e30f);
+        ok = ok && hotRun(m, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+        ModulatedFDN<8>::destroy(m);
+      }
+    }
+    CHECK(ok);
+
+    TEST("ModulatedFDN: extreme finite parameters, finite output");
+    ok = true;
+    for(float v : EXTREMES){
+      for(int setter = 0; setter < 4 && ok; ++setter){
+        ModulatedFDN<4>* m = ModulatedFDN<4>::create(SR);
+        m->setModulation(20, 1);
+        switch(setter){
+        case 0: m->setModulationDepth(v); break;
+        case 1: m->setModulationRate(v); break;
+        case 2: m->setModulationRateLimit(v); break;
+        default: m->setModulationMaxCents(v); break;
+        }
+        ok = finiteRun(m, 1, 0.1f, 0.1f);
+        if(!ok)
+          debugMessage("ModulatedFDN extreme parameter, setter", v, (float)setter);
+        ModulatedFDN<4>::destroy(m);
+      }
+    }
+    CHECK(ok);
+  }
+
   FDNModulationTestPatch(){
     {
       TEST("modulated reads: staged redesigns end at the one-shot design");
@@ -618,7 +656,7 @@ public:
         x[0] = 0;
         float pz = 0;
         for(size_t i = 0; i < block; ++i){
-          finite = finite && isfinite(z[i]);
+          finite = finite && finiteSample(z[i]);
           pz = max(pz, fabsf(z[i]));
         }
         if(b < 10 * second)
@@ -631,5 +669,6 @@ public:
       CHECK(late < early);
       ModulatedFDN<8>::destroy(m);
     }
+    testHot();
   }
 };

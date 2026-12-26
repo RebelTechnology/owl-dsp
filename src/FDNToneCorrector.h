@@ -36,7 +36,10 @@ public:
   static float lineEnergy(float t60, float delay, float sr){
     const float t = t60 > MIN_T60 ? std::min(t60, MAX_T60) : MIN_T60;
     float g2 = exp10f(T60Filter::gainDb(t, delay, sr) / 10.0f);
-    return g2 / std::max(1.0f - g2, 1e-9f);
+    // a lossless line's 1 - g2 is 0: not std::max(1 - g2, 1e-9), which gcc's -ffast-math turns into a compare of g2
+    // with 1 - 1e-9, rounded to 1, and a division by 0
+    const float d = 1.0f - g2;
+    return d > 0.0f ? g2 / d : g2 * 1e9f;
   }
 
   /** The most the corrector corrects, in dB of energy between bands */

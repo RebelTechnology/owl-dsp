@@ -63,8 +63,10 @@ public:
       d.reset();
       float hi = 0.1f * powf(10.0f, 12.0f / 20.0f);
       float floor = powf(10.0f, -12.0f / 20.0f);
+      // opaque(): -ffast-math may fold the input's rounding into law()'s multiply, which puts 0.1 a hair above
+      // the threshold
       for(int i = 0; i <= 100; ++i)
-        CHECK_EQUAL(d.law(i * 0.001f), 1.0f);
+        CHECK_EQUAL(d.law(opaque(i * 0.001f)), 1.0f);
       CHECK_CLOSE(d.law(hi * 1.001f), floor, 1e-6f);
       CHECK_CLOSE(d.law(5.0f), floor, 1e-6f);
       // the knee: half the depth (as a gain) at its middle, zero slope at
@@ -127,9 +129,11 @@ public:
         ref[i] = a.process(sc[i], wet[i]);
       b.process(sc, wet, out, N);
       c.gains(sc, g, N);
+      // under -ffast-math the forms may round a product differently: there within 4 ulps of 1
+      auto eq = [](float x, float y){ return x == y || fastMathClose(x, y, 4 * FLT_EPSILON); };
       bool same = true;
       for(size_t i = 0; i < N; ++i)
-        same = same && out[i] == ref[i] && wet[i] * g[i] == ref[i];
+        same = same && eq(out[i], ref[i]) && eq(wet[i] * g[i], ref[i]);
       CHECK(same);
       for(size_t i = 0; i < N; ++i){
         float k = s.gain(max(fabsf(sc[i]), fabsf(scR[i])));
@@ -141,7 +145,7 @@ public:
       t.process(sc, scR, l, r, N);
       same = true;
       for(size_t i = 0; i < N; ++i)
-        same = same && l[i] == ref[i] && r[i] == refR[i];
+        same = same && eq(l[i], ref[i]) && eq(r[i], refR[i]);
       CHECK(same);
       // FloatArray form, in place
       SidechainDucker u(SR);
@@ -150,7 +154,7 @@ public:
       u.process(FloatArray(sc, N), FloatArray(l, N), FloatArray(l, N));
       same = true;
       for(size_t i = 0; i < N; ++i)
-        same = same && l[i] == out[i];
+        same = same && eq(l[i], out[i]);
       CHECK(same);
     }
     {
@@ -218,20 +222,50 @@ public:
       bool finite = true;
       for(int n = 0; n < 48000; ++n){
         float y = d.process((n & 1 ? 1e30f : 1e-30f) * rng.nextBipolar(), 1.0f);
-        finite = finite && y == y && y > 0.0f && y <= 1.0f;
+        finite = finite && finiteSample(y) && y > 0.0f && y <= 1.0f;
       }
       CHECK(finite);
-      // a NaN sidechain sample flushes, it does not hold the gain at NaN
-      SidechainDucker q(SR);
-      q.gain(NAN);
-      for(int n = 0; n < 60 * SR; ++n)
-        q.gain(0.0f);
-      CHECK_EQUAL(q.getGain(), 1.0f);
-      CHECK_EQUAL(q.process(0.0f, 0.5f), 0.5f);
       SidechainDucker* p = SidechainDucker::create(SR);
       CHECK_EQUAL(p->getSampleRate(), SR);
       CHECK_EQUAL(p->getDepth(), SidechainDucker::DEFAULT_DEPTH);
       SidechainDucker::destroy(p);
+    }
+    {
+      TEST("SidechainDucker: hot input at extreme settings, finite and bounded");
+      // the gain is within [0, 1] for any finite sidechain, so the output is within the wet signal's level: +-1e6
+      RandomSource rng(23);
+      float sc[64], wet[64], out[64], right[64];
+      for(int which = 0; which < 6; ++which){
+        for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+          SidechainDucker d(SR);
+          switch(which){
+          case 0: d.setThreshold(v); break;
+          case 1: d.setThreshold(0.1f, v); break;
+          case 2: d.setThreshold(v, v); break;
+          case 3: d.setDepth(v); break;
+          case 4: d.setAttack(v); break;
+          default: d.setRelease(v); break;
+          }
+          // the longest run at one setting
+          int blocks = which == 3 && v == 1e30f ? 2 * (int)SR / 64 : (int)SR / 20 / 64;
+          bool bounded = true;
+          for(int b = 0; b < blocks; ++b){
+            for(int i = 0; i < 64; ++i){
+              sc[i] = rng.nextBipolar() * (b & 4 ? 1e30f : b & 2 ? 1e-30f : 1.0f);
+              wet[i] = right[i] = rng.nextBipolar() * 1e6f;
+            }
+            if(b & 1){
+              d.process(sc, wet, out, 64);
+            }else{
+              d.process(sc, sc, wet, right, 64);
+              memcpy(out, wet, sizeof(out));
+            }
+            bounded = bounded && boundedSamples(out, 64, 1e6f) && boundedSamples(right, 64, 1e6f);
+          }
+          CHECK(bounded);
+          CHECK(finiteSample(d.getGain()) && d.getGain() >= 0.0f && d.getGain() <= 1.0f);
+        }
+      }
     }
   }
 };

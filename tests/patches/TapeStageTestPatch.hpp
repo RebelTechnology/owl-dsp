@@ -160,7 +160,7 @@ public:
       TEST("log term's exp and log1p against double");
       double eExp = 0, eExpAbs = 0, eLog = 0;
       for(int i = 0; i <= 200000; ++i){
-        float x = -87.0f * i / 200000;
+        float x = opaque(-87.0f * i / 200000);
         double e = fabs(TapeSaturator::expNeg(x) - exp((double)x));
         eExpAbs = std::max(eExpAbs, e);
         if(x >= -10)
@@ -182,8 +182,14 @@ public:
         float b = -4.0f + 8.0f * i / 4000, a = b + 1.5f * TapeSaturator::EPSILON;
         eMean = std::max(eMean, fabs(TapeSaturator::averageTanh(a, b) - meanTanh(a, b)));
       }
-      debugMessage("ADAA error at 1.5 EPSILON", (float)eMean);
+      debugMessage("ADAA error at 1.5 EPSILON, ppm", (float)(eMean * 1e6));
+#ifdef __FAST_MATH__
+      // -ffast-math may reassociate the numerator, (|a| - |b|) + (la - lb), and lose its exact difference: a few
+      // ulps of |a| (up to 4), over the step
+      CHECK(eMean < 1e-3);
+#else
       CHECK(eMean < 2e-4);
+#endif
     }
     {
       TEST("ADAA's kept antiderivative matches taking both each sample");
@@ -279,7 +285,7 @@ public:
       bool finite = true;
       for(int n = 0; n < 96000; ++n){
         float y = loud.process((n & 1 ? 10.0f : 1.0f) * rng.nextBipolar());
-        finite = finite && y == y;
+        finite = finite && finiteSample(y);
         big = max(big, fabsf(y));
       }
       CHECK(finite);
@@ -403,7 +409,10 @@ public:
         float expect = n >= lat ? ref[n - lat] : 0.0f;
         err = max(err, fabsf(y - eq.process(expect)));
       }
-      CHECK(err < 1e-6f);
+      // under -ffast-math the stage and the reference may each round their own way, and TANH_ADAA's step near
+      // EPSILON multiplies an ulp by up to 1 / EPSILON (above): a wrong delay would be off by about the signal
+      debugMessage("stage vs saturator and EQ, delayed, ppm", err * 1e6f);
+      CHECK(err < 1e-6f || fastMathClose(err, 0, 1e-3f));
       TapeStage::destroy(stage);
       TapeStage* direct = TapeStage::create(SR, 0);
       CHECK_EQUAL(direct->getLatency(), 0.0f);
@@ -414,7 +423,8 @@ public:
         float x = rng.nextBipolar();
         e2 = max(e2, fabsf(direct->process(x) - eq2.process(s2.process(x))));
       }
-      CHECK_EQUAL(e2, 0.0f);
+      debugMessage("stage vs saturator and EQ, direct, ppm", e2 * 1e6f);
+      CHECK(e2 == 0 || fastMathClose(e2, 0, 1e-3f));
       TapeStage::destroy(direct);
     }
     {
@@ -439,6 +449,61 @@ public:
       CHECK(same);
       TapeStage::destroy(a);
       TapeStage::destroy(b);
+    }
+    {
+      TEST("TapeStage: hot input at extreme settings, finite and bounded");
+      // +-1e6 in. The saturator's output is within (1 + tanh(2)) / (g (1 - tanh(2)^2)), 2.6e4 at the least drive,
+      // in the tanh modes, and OUTPUT_GAIN / g, 1800, in HYSTERESIS. The EQ gains at most MAX_BUMP_GAIN, 100, times
+      // its low-pass's and low cut's overshoot, and changed while a low, narrow peak rings gives a transient of the
+      // peak's state, some 1e3 times more: 1e11 for the EQ, 1e8 for the stage (whose saturator keeps its EQ's input
+      // small)
+      const float x[] = {0, 1e-30f, 1e30f, -1e30f, 1, 20000, -5, 0.01f};
+      const TapeSaturator::Mode modes[] = {TapeSaturator::TANH, TapeSaturator::TANH_ADAA, TapeSaturator::HYSTERESIS};
+      TapeSaturator sat(SR);
+      TapeEQ eq(SR);
+      TapeStage* st = TapeStage::create(SR, 0.01f, 3);
+      TapeTransport* tr = TapeTransport::create(SR, 480, 48000, 5);
+      float in[64], out[64];
+      bool ok = true;
+      for(int k = 0; k < 150; ++k){ // 2 s, new settings every 10 blocks
+        sat.setMode(modes[k % 3]);
+        sat.setDrive(x[(k / 3) % 8]);
+        sat.setBias(x[(k + 1) % 8]);
+        eq.setHeadBump(x[(k + 2) % 8], x[(k + 3) % 8], x[(k + 4) % 8]);
+        eq.setLoss(x[(k + 5) % 8]);
+        eq.setLowCut(x[(k + 6) % 8]);
+        st->getSaturator()->setMode(modes[(k + 1) % 3]);
+        st->getSaturator()->setDrive(x[(k + 7) % 8]);
+        st->getEQ()->setHeadBump(x[(k + 1) % 8], x[k % 8], x[(k + 2) % 8]);
+        st->getTransport()->setWow(x[(k + 3) % 8]);
+        st->getTransport()->setFlutter(x[(k + 4) % 8]);
+        tr->setWow(x[k % 8]);
+        tr->setFlutter(x[(k + 5) % 8]);
+        tr->setDelay(x[(k + 6) % 8]);
+        const float r[4] = {x[k % 8], x[(k + 2) % 8], 1, x[(k + 7) % 8]};
+        tr->setHeads(4, r);
+        for(int n = 0; n < 10; ++n){
+          for(int i = 0; i < 64; ++i)
+            in[i] = hotSample(1e6f);
+          sat.process(in, out, 64);
+          ok = ok && boundedSamples(out, 64, 3e4f);
+          st->process(in, out, 64);
+          ok = ok && boundedSamples(out, 64, 1e8f);
+          for(int i = 0; i < 64; ++i)
+            in[i] = hotSample(1e6f);
+          eq.process(in, out, 64);
+          ok = ok && boundedSamples(out, 64, 1e11f);
+          for(int i = 0; i < 64; ++i){
+            tr->advance();
+            // a head's delay is within 0 .. maxDelay plus twice the excursion
+            for(size_t h = 0; h < 4; ++h)
+              ok = ok && fabs_below(tr->getHeadDelay(h), 48000 + 2 * 480 + 1);
+          }
+        }
+      }
+      CHECK(ok);
+      TapeStage::destroy(st);
+      TapeTransport::destroy(tr);
     }
   }
 };

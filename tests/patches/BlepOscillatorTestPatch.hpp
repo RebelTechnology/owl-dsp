@@ -22,6 +22,10 @@ class BlepOscillatorTestPatch : public TestPatch {
 public:
   static constexpr float SR = 48000;
   static constexpr int M = 1024;
+  // the paths' bits apart under -ffast-math: they round the phase differently, a bit at a time, and the running
+  // phase carries it on, to an edge a fraction of a sample apart; an edge's place, the phase past it over the
+  // increment, moves the most near a zero increment (FM through zero), up to 0.12 with GCC
+  static constexpr float FAST_MATH_DIFF = 0.25f;
 
   struct Case {
     BlepOscillator::Waveform wave;
@@ -317,7 +321,7 @@ public:
                   o->getSamples(FloatArray(y, n), FloatArray(fm, n));
               }
               for(size_t i = 0; i < n; ++i)
-                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
+                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0 && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
               total += n;
             }
             BlepOscillator::destroy(a);
@@ -392,7 +396,7 @@ public:
                   o->getSamples(FloatArray(y, n), FloatArray(fm, n));
               }
               for(size_t i = 0; i < n; ++i)
-                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
+                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0 && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
               total += n;
             }
             BlepOscillator::destroy(a);
@@ -449,7 +453,7 @@ public:
                 wrong += fused;
                 ++declined;
                 for(size_t i = 0; i < n; ++i)
-                  differ += ya[i] != yb[i];
+                  differ += ya[i] != yb[i] && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
                 a->generate(FloatArray(tmp, n));
                 for(size_t i = 0; i < n; ++i)
                   ya[i] += (g + d * (i + 1)) * tmp[i];
@@ -458,7 +462,7 @@ public:
               for(size_t i = 0; i < n; ++i)
                 yb[i] += (g + d * (i + 1)) * tmp[i];
               for(size_t i = 0; i < n; ++i)
-                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0;
+                differ += memcmp(ya + i, yb + i, sizeof(float)) != 0 && !fastMathClose(ya[i], yb[i], FAST_MATH_DIFF);
               total += n;
             }
             BlepOscillator::destroy(a);
@@ -528,6 +532,45 @@ public:
       CHECK_EQUAL(osc->getPhase(), 0.0f);
       CHECK_EQUAL(osc->getSyncPhase(), 0.0f);
       BlepOscillator::destroy(osc);
+    }
+    {
+      // every setter at its extremes and past them, a block at a time, with FM up to +-1e30 (it scales the
+      // increment, which is held to +-fs/2), through each waveform and sync mode: the output stays within the
+      // waveform's swing of +-1 and its corrections' overshoot
+      TEST("BlepOscillator: hot input at extreme settings, finite and bounded");
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 24000, -24000, 3000};
+      float fm[64], y[64];
+      bool ok = true;
+      float peak = 0;
+      for(int w = 0; w < 3; ++w)
+        for(int s = 0; s < 4; ++s){
+          BlepOscillator* osc = BlepOscillator::create(SR);
+          osc->setWaveform((BlepOscillator::Waveform)w);
+          osc->setSyncMode((BlepOscillator::SyncMode)s);
+          for(int b = 0; b < 125; ++b){
+            osc->setQuality((BlepOscillator::Quality)(b % 3));
+            osc->setFrequency(extremes[b % 7]);
+            osc->setPulseWidth(extremes[(b / 7) % 7]);
+            osc->setSyncFrequency(extremes[(b / 3) % 7]);
+            osc->setSyncWindow(extremes[(b / 5) % 7]);
+            if(b % 11 == 0)
+              osc->setPhase(extremes[(b / 11) % 7]);
+            float level = b % 3 == 0 ? 0 : b % 3 == 1 ? 1e6f : 1e30f;
+            for(size_t i = 0; i < 64; ++i)
+              fm[i] = hotSample(level);
+            if(b % 4 == 3)
+              for(size_t i = 0; i < 64; ++i)
+                y[i] = osc->generate(fm[i]);
+            else
+              osc->generate(FloatArray(y, 64), FloatArray(fm, 64));
+            ok = ok && boundedSamples(y, 64, 4);
+            for(size_t i = 0; i < 64; ++i)
+              peak = max(peak, fabsf(y[i]));
+          }
+          BlepOscillator::destroy(osc);
+        }
+      debugMessage("hot input: peak", peak);
+      CHECK(ok);
     }
   }
 };
