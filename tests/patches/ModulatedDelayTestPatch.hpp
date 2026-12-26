@@ -291,5 +291,41 @@ public:
       CHECK_EQUAL(buf[0], 0.0f);
       ModulatedDelay<LINEAR_INTERPOLATION>::destroy(md);
     }
+    {
+      TEST("ModulatedDelay: hot input at extreme settings, finite and bounded");
+      // +-1e6 in; a read is a Hermite read (weights summing to at most 1.25 in magnitude), a stride move four of them
+      // under Catmull-Rom weights (the same bound): within 1e7
+      ModulatedDelay<HERMITE_INTERPOLATION>* md = ModulatedDelay<HERMITE_INTERPOLATION>::create(4096, SR);
+      const float x[] = {0, 1e-30f, 1e30f, -1e30f, 1, 20000, -5, 4000};
+      const ModulationShape shapes[] = {MOD_SINE, MOD_TRIANGLE, MOD_RANDOM};
+      float in[64], out[64];
+      bool ok = true;
+      for(int b = 0; b < 1500; ++b){ // 2 s
+        if(b % 10 == 0){
+          int k = b / 10;
+          md->setShape(shapes[k % 3]);
+          md->setRate(x[k % 8]);
+          md->setDepth(x[(k + 3) % 8]);
+          md->setPhase(x[(k + 5) % 8]);
+          if(k & 1)
+            md->setRateLimit(x[(k + 1) % 8]);
+          else
+            md->setMaxCents(x[(k + 1) % 8]);
+          md->setStride(x[(k + 2) % 8], x[(k + 6) % 8]);
+          md->setDelay(DelayTime::held(x[(k + 7) % 8]));
+        }
+        for(int i = 0; i < 64; ++i)
+          in[i] = hotSample(1e6f);
+        if(b & 1){
+          md->process(in, out, 64);
+        }else{
+          md->read(out, 64);
+          md->write(in, 64);
+        }
+        ok = ok && boundedSamples(out, 64, 1e7f);
+      }
+      CHECK(ok);
+      ModulatedDelay<HERMITE_INTERPOLATION>::destroy(md);
+    }
   }
 };

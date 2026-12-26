@@ -162,15 +162,15 @@ public:
     return x;
   }
 
-  // w after a NaN setting, or with a NaN in the first block's pressure or noise: 20 blocks, then b's settings at f0
-  // again and 1.5 s; the level of its last 0.25 s re a bore that had no NaN, 0 if a sample was not finite
+  // w after a NaN setting, or with a NaN in the first block's pressure or noise: 20 blocks (which may be NaN, but
+  // must end), then b's settings at f0 again, reset() and 1.5 s; the level of its last 0.25 s re a bore that had no
+  // NaN, 0 if a sample was not finite
   static double recovers(WindBore* w, const Blow& b, double f0, const float* pressure, const float* noise){
     float y[32];
     bool ok = true;
     for(int k = 0; k < 20; ++k){
       w->process(pressure, noise, y, 32);
       pressure = noise = nullptr;
-      ok = ok && bounded(y, 32);
     }
     w->setFrequency(f0);
     w->setBrightness(b.brightness);
@@ -180,6 +180,7 @@ public:
     w->setJetRatio(b.jetRatio);
     w->setPressure(b.pressure);
     w->setReedTable(0.7f, -0.3f); // the default
+    w->reset();
     size_t n = 72000;
     float* z = new float[n];
     render(w, z, n);
@@ -370,7 +371,7 @@ public:
           for(size_t i = 0; i < n; i += block){
             w->generate(y, block);
             for(size_t k = 0; k < block; ++k){
-              finite = finite && fabs_below(y[k], FLT_MAX);
+              finite = finite && is_finite(y[k]);
               peak = max(peak, (double)fabsf(y[k]));
               double e = (double)y[k] * y[k];
               if(i >= minute && i < 2 * minute)
@@ -504,7 +505,7 @@ public:
         double f = phaseFrequency(y, n - windowFor(330) - 2400, windowFor(330), 2400, 330);
         bool finite = true;
         for(size_t i = 0; i < n; ++i)
-          finite = finite && fabs_below(y[i], FLT_MAX);
+          finite = finite && is_finite(y[i]);
         CHECK(finite);
         CHECK(moves >= 10);
         CHECK(fabs(cents(f, 330)) < 3);
@@ -548,7 +549,8 @@ public:
     }
 
     {
-      TEST("WindBore: a NaN setting, pressure or noise sample, then valid ones: finite, and the bore speaks");
+      // NaN in is the caller's error, but a NaN setting must not make a length or a count out of range
+      TEST("WindBore: a NaN setting, pressure or noise sample: no hang; valid ones and reset(): the bore speaks");
       const float nan = notANumber();
       enum { PRESSURE, BRIGHTNESS, REFLECTION, REED_TABLE, JET_RATIO, JET_OFFSET, NOISE, PRESSURE_SAMPLE,
              NOISE_SAMPLE, CASES };
@@ -583,14 +585,85 @@ public:
     }
 
     {
+      TEST("WindBore: hot input at extreme settings, finite and bounded");
+      const size_t len = 32, n = 2 * (size_t)SR;
+      float p[len], nz[len], y[len];
+      bool ok = true;
+      float top = 0;
+      for(WindBore::Excitation e : {WindBore::REED, WindBore::JET, WindBore::CLOSED_JET}){
+        for(float f : {20.0f, 1e30f}){
+          for(float bright : {0.0f, 1.0f}){
+            WindBore* w = WindBore::create(SR, 20);
+            w->setExcitation(e);
+            w->setFrequency(f);
+            w->setReflection(WindBore::MAX_REFLECTION);
+            w->setBrightness(bright);
+            w->setReedTable(0, -0.05f); // the largest reed scale
+            w->setJetRatio(0.05f);
+            w->setJetOffset(0.9f);
+            w->setNoise(1);
+            for(size_t i = 0; i < n; i += len){
+              // the pressure at +-1e30 with full-scale noise, then the noise at +-1e30 with full pressure
+              for(size_t j = 0; j < len; ++j){
+                p[j] = i < n / 2 ? hotSample(1e30f) : 1;
+                nz[j] = i < n / 2 ? hotSample(1) : hotSample(1e30f);
+              }
+              w->process(p, nz, y, len);
+              // u is the mouth pressure (at most 2e30 here, times the reed scale, at most 18) and the return; the
+              // bore keeps at most MAX_REFLECTION of it a trip: under 1e36
+              ok = ok && bounded(y, len, 1e36f);
+              for(size_t j = 0; j < len; ++j)
+                top = max(top, fabsf(y[j]));
+            }
+            if(!ok)
+              debugMessage("hot: excitation, f, brightness", (float)e, f, bright);
+            WindBore::destroy(w);
+          }
+        }
+      }
+      CHECK(ok);
+      debugMessage("hot: log10 of the peak", log10f(top));
+      // each setter at extreme finite values, the rest nominal, blown at full pressure with noise
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f};
+      for(WindBore::Excitation e : {WindBore::REED, WindBore::JET, WindBore::CLOSED_JET}){
+        for(int which = 0; which < 9; ++which){
+          for(float v : extremes){
+            WindBore* w = make({e, 1, 0.5f, 0.95f, 0.2f, 0.2f, 0.5f}, 220);
+            switch(which){
+            case 0: w->setFrequency(v); break;
+            case 1: w->setReflection(v); break;
+            case 2: w->setBrightness(v); break;
+            case 3: w->setReedTable(v, -0.3f); break;
+            case 4: w->setReedTable(0.7f, v); break;
+            case 5: w->setJetRatio(v); break;
+            case 6: w->setJetOffset(v); break;
+            case 7: w->setPressure(v); break;
+            case 8: w->setNoise(v); break;
+            }
+            bool finite = true;
+            for(size_t i = 0; i < SR / 4; i += len){
+              w->generate(y, len);
+              finite = finite && finiteSamples(y, len);
+            }
+            finite = finite && is_finite(w->getLoopGain(1)) && is_finite(w->getThreshold());
+            CHECK(finite);
+            if(!finite)
+              debugMessage("extreme setter: excitation, which, value", (float)e, (float)which, v);
+            WindBore::destroy(w);
+          }
+        }
+      }
+    }
+    {
       // last: a regression here hangs (the jet's chunk length from a NaN delay)
-      TEST("WindBore: setFrequency(NaN) returns and is held; the bore speaks after a valid one");
+      TEST("WindBore: setFrequency(NaN): the loop and jet delays in range; the bore speaks after a valid one");
       for(const Blow& b : {reed, jet, stopped}){
         WindBore* w = make(b, 220);
         float y[32];
         render(w, y, 32);
         w->setFrequency(notANumber());
-        CHECK(fabs_below(w->getJetDelay(), 1e6f) && fabs_below(w->getPeriod(), 1e6f));
+        CHECK(w->getLoopDelay() >= 1 && w->getLoopDelay() < 48000);
+        CHECK(w->getJetDelay() >= 2 && w->getJetDelay() < 48000);
         double r = recovers(w, b, 220, nullptr, nullptr);
         CHECK(r > 0.5);
         if(!(r > 0.5))

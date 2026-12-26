@@ -114,6 +114,97 @@ public:
     return step;
   }
 
+  /*
+   * Hot input: secs of noise at +-level through f, then as long again of silence; every sample finite and below
+   * limit. Every design is a loss of at most 0 dB per band (the two-stage at most LIMIT_DB above it), so its output
+   * stays within a few times the input's peak: the shelves' and sections' overshoot.
+   */
+  static bool hot(T60Filter* f, float level, float limit, float secs = 0.25f){
+    const size_t n = (size_t)(secs * SR);
+    float x[64], y[64];
+    bool ok = true;
+    for(size_t done = 0; done < 2 * n; done += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = done < n ? hotSample(level) : 0.0f;
+      f->process(x, y, 64);
+      ok = ok && boundedSamples(y, 64, limit);
+    }
+    return ok;
+  }
+  // extreme finite parameters: huge, zero, tiny, negative
+  static constexpr float EXTREMES[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f, 1.0f};
+
+  void testHot(){
+    TEST("T60Filter: hot input at extreme settings, finite and bounded");
+    const float level = 1e6f, limit = 1e7f;
+    // the shortest and the longest T60s, frozen among them, at the shortest and longest delays
+    float bands[3][BANDS];
+    for(size_t k = 0; k < BANDS; ++k){
+      bands[0][k] = k % 2 ? 1e-3f : infinity();
+      bands[1][k] = k % 2 ? 1e30f : 1e-30f;
+      bands[2][k] = infinity();
+    }
+    bool ok = true;
+    for(float delay : {1.0f, 2296.0f, 1e7f}){
+      for(int b = 0; b < 3; ++b){
+        OnePoleT60Filter* o = OnePoleT60Filter::create(SR, delay, bands[b][0], bands[b][BANDS - 1]);
+        ShelfT60Filter* s = ShelfT60Filter::create(SR, delay, bands[b][0], bands[b][BANDS - 1], 10.0f);
+        ThreeBandT60Filter* t = ThreeBandT60Filter::create(SR, delay, bands[b], 10.0f, 0.45f * SR);
+        TwoStageT60Filter* w = TwoStageT60Filter::create(SR, delay, bands[b], 0.45f * SR);
+        ok = ok && hot(o, level, limit) && hot(s, level, limit) && hot(t, level, limit) && hot(w, level, limit);
+        OnePoleT60Filter::destroy(o);
+        ShelfT60Filter::destroy(s);
+        ThreeBandT60Filter::destroy(t);
+        TwoStageT60Filter::destroy(w);
+      }
+    }
+    CHECK(ok);
+
+    TEST("T60Filter: extreme finite parameters, finite output");
+    // bounded by 1e4 for an input of +-1: a ramp between designs far apart (a delay of 1e30 samples beside T60s of
+    // 1e30 s) passes through coefficients of more gain, hundreds, on the way
+    ok = true;
+    OnePoleT60Filter* o = OnePoleT60Filter::create(SR, 1000, 2, 1);
+    ShelfT60Filter* s = ShelfT60Filter::create(SR, 1000, 2, 1);
+    ThreeBandT60Filter* t = ThreeBandT60Filter::create(SR, 1000, 2, 1.5f, 1);
+    TwoStageT60Filter* w = TwoStageT60Filter::create(SR, 1000, bands[2]);
+    for(float v : EXTREMES){
+      float all[BANDS];
+      for(size_t k = 0; k < BANDS; ++k)
+        all[k] = k % 3 ? v : 2.0f;
+      o->setT60(v, 2);
+      s->setT60(2, v);
+      s->setCrossover(v);
+      t->setT60(v, 2, v);
+      t->setCrossovers(v, -v);
+      w->setT60(all);
+      w->setCrossover(v);
+      ok = ok && hot(o, 1, 1e4f) && hot(s, 1, 1e4f) && hot(t, 1, 1e4f) && hot(w, 1, 1e4f);
+      o->setDelay(v);
+      s->setDelay(v);
+      t->setDelay(v);
+      w->setDelay(v);
+      ok = ok && hot(o, 1, 1e4f) && hot(s, 1, 1e4f) && hot(t, 1, 1e4f) && hot(w, 1, 1e4f);
+      if(!ok){
+        debugMessage("T60Filter extreme parameter", v);
+        break;
+      }
+      o->setDelay(1000);
+      s->setDelay(1000);
+      t->setDelay(1000);
+      w->setDelay(1000);
+    }
+    // the two-stage unlimited, as an EQ: a band gain of at most MAX_BAND_DB
+    w->setLimit(false);
+    w->setT60(bands[1]);
+    ok = ok && hot(w, 1, 1e7f);
+    CHECK(ok);
+    OnePoleT60Filter::destroy(o);
+    ShelfT60Filter::destroy(s);
+    ThreeBandT60Filter::destroy(t);
+    TwoStageT60Filter::destroy(w);
+  }
+
   T60FilterTestPatch(){
     {
       TEST("gainDb and t60 invert each other; freeze and limits");
@@ -331,8 +422,6 @@ public:
         for(float hz : {31.25f, 250.0f, 1000.0f, 8000.0f, 16000.0f})
           finite = finite && finiteSample(f->getMagnitude(hz));
         CHECK(finite);
-        f->setCrossover(notANumber()); // NaN takes 10 Hz
-        CHECK_EQUAL(f->getCrossover(), 10.0f);
         TwoStageT60Filter::destroy(f);
       }
     }
@@ -714,6 +803,6 @@ public:
       debugMessage("most steps at budget 1", (int)most);
       CHECK(most > 200);
     }
+    testHot();
   }
 };
-

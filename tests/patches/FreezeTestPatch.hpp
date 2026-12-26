@@ -105,6 +105,55 @@ public:
   struct CreateAccepts<A, B, decltype((void)Freeze::create(std::declval<A>(), std::declval<B>()))>
     : std::true_type {};
 
+  // n samples of input and feedback at +-level through f's junction, toggling every period: finite, below limit
+  static bool hotFreeze(Freeze* f, float level, size_t n, size_t period, float limit){
+    float x[64], b[64], y[64], g[64], h[64];
+    bool ok = true;
+    for(size_t done = 0; done < n; done += 64){
+      if(done % period < 64)
+        f->toggle();
+      for(size_t i = 0; i < 64; ++i){
+        x[i] = hotSample(level);
+        b[i] = hotSample(level);
+      }
+      f->process(x, b, y, 64);
+      f->getGains(g, h, 64);
+      ok = ok && boundedSamples(y, 64, limit) && boundedSamples(g, 64, 1.0001f) && boundedSamples(h, 64, limit);
+    }
+    return ok;
+  }
+
+  void testHot(){
+    TEST("Freeze: hot input at extreme settings, finite and bounded");
+    // out = c in + g fb with c and g within [0, 1] for a feedback base within [0, 1]: at most twice the peak
+    bool ok = true;
+    for(FreezeMode mode : {FREEZE_MODE_FREEZE, FREEZE_MODE_INFINITE}){
+      for(size_t fade : {(size_t)0, (size_t)1, (size_t)4800}){
+        Freeze* f = Freeze::create(fade, 1.0f);
+        f->setMode(mode);
+        ok = ok && hotFreeze(f, 1e6f, 48000, 7000, 2e6f * 1.0001f);
+        f->setFeedback(0);
+        ok = ok && hotFreeze(f, 1e6f, 48000, 7000, 2e6f * 1.0001f);
+        Freeze::destroy(f);
+      }
+    }
+    CHECK(ok);
+
+    TEST("Freeze: extreme finite parameters, finite output");
+    ok = true;
+    const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f};
+    for(float v : extremes){
+      Freeze* f = Freeze::createFadeTime(48000, v, v);
+      ok = ok && hotFreeze(f, 1, 9600, 3000, FLT_MAX);
+      f->setFadeTime(v, 48000);
+      ok = ok && hotFreeze(f, 1, 9600, 3000, FLT_MAX);
+      f->setFadeTime(0.1f, v);
+      ok = ok && hotFreeze(f, 1, 9600, 3000, FLT_MAX);
+      Freeze::destroy(f);
+    }
+    CHECK(ok);
+  }
+
   FreezeTestPatch(){
     {
       TEST("create forms");
@@ -352,5 +401,6 @@ public:
       CHECK(20 * log10f(r1 / r0) < -10);
       CHECK(20 * log10f(r1 / r0) > -20);
     }
+    testHot();
   }
 };

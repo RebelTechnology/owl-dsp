@@ -223,7 +223,9 @@ float ThreeBandT60Filter::interpolateT60(const float* bands, float hz){
   float k = log2f(hz / getBandFrequency(0));
   if(!(k > 0.0f))
     return bands[0];
-  if(k >= (float)(BANDS - 1))
+  // k becomes an index: NaN to the top band too (fabs_below(), as under -ffast-math a float compare can let NaN
+  // through)
+  if(!fabs_below(k, (float)(BANDS - 1)))
     return bands[BANDS - 1];
   size_t i = (size_t)k;
   float f = k - (float)i;
@@ -425,12 +427,9 @@ void TwoStageT60Filter::fitSolveStep(Design& d){
     err = std::max(err, fabsf(s - r[i]));
     next[i] = r[i];
   }
-  // A pass gone to NaN is never kept. The test is on the bits, since
-  // -ffinite-math-only leaves a NaN's comparisons to the code generated.
-  uint32_t bits;
-  memcpy(&bits, &err, sizeof(bits));
-  const bool nan = (bits & 0x7fffffffu) > 0x7f800000u;
-  if(!nan && (d.fitPass == 0 ? err < INFINITY : err < d.fitErr)){
+  // A pass gone to NaN or inf is never kept: is_finite(), as -ffinite-math-only leaves a NaN's comparisons to the
+  // code generated
+  if(is_finite(err) && (d.fitPass == 0 || err < d.fitErr)){
     d.fitErr = err;
     memcpy(d.gains, g, sizeof(d.gains));
   }
@@ -471,8 +470,9 @@ void TwoStageT60Filter::searchStart(Design& d, Design::Phase then){
   memset(d.over, 0, sizeof(d.over));
   float total = 0;
   for(size_t k = 0; k < BANDS; ++k){
-    // past float's range: no usable design
-    if(!(fabsf(d.gains[k]) <= MAX_SECTION_DB)){
+    // past float's range, or NaN: no usable design (fabs_below(), as under -ffast-math a float compare can let NaN
+    // through)
+    if(!fabs_below(d.gains[k], nextafterf(MAX_SECTION_DB, FLT_MAX))){
       d.searchTop = HUGE_DB;
       d.phase = then;
       return;
@@ -557,18 +557,18 @@ void TwoStageT60Filter::searchIntervalStep(Design& d){
 void TwoStageT60Filter::limitEnd(Design& d){
   memcpy(d.gains, d.best, sizeof(d.best));
   // a fit that diverged (a loop losing far more than 60 dB a pass in some band) takes the shelf alone
-  bool finite = std::isfinite(d.lowest);
+  bool finite = is_finite(d.lowest);
   for(size_t k = 0; k < BANDS; ++k)
-    finite = finite && std::isfinite(d.gains[k]);
+    finite = finite && is_finite(d.gains[k]);
   if(finite && d.lowest <= LIMIT_DB)
     return;
   float v[BANDS], err = 0;
   for(size_t k = 0; k < BANDS && finite; ++k)
     v[k] = v2(d.gains[k]);
-  // a NaN or inf error counts as the worst: fabs_below(), as under -ffast-math a max can drop NaN
+  // a NaN or inf error counts as the worst: is_finite(), as under -ffast-math a max can drop NaN
   for(size_t i = 0; i < BANDS && finite; ++i){
     float e = fabsf(responseDb(d, bandG[i] * bandG[i], v) - d.lowest - d.target[i]);
-    finite = fabs_below(e, FLT_MAX);
+    finite = is_finite(e);
     err = std::max(err, e);
   }
   if(finite && err < d.shelfOnly){

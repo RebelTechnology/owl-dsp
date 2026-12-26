@@ -85,7 +85,9 @@ void AdditiveOscillator::render(float* out, size_t n, float scale){
       f = freq * scale * r;
       target = p.gain * a;
     }
-    bool culled = !fabs_below(f, lim); // NaN and inf too, which under -ffast-math a float compare can let through
+    // NaN culled too: a negative inharmonicity gives NaN ratios (fabs_below(): under -ffast-math a float compare
+    // can let NaN through)
+    bool culled = !fabs_below(f, lim);
     if(culled)
       target = 0;
     if(snap)
@@ -228,7 +230,7 @@ bool AdditiveOscillator::loadAnalysis(const float* data, size_t len){
   if(data == nullptr || len < 1)
     return false;
   float pf = data[0];
-  if(!(pf >= 1 && pf <= (float)size) || pf != (float)(size_t)pf)
+  if(!is_finite(pf) || !(pf >= 1 && pf <= (float)size) || pf != (float)(size_t)pf)
     return false;
   size_t np = (size_t)pf;
   if(len < 1 + np)
@@ -236,7 +238,7 @@ bool AdditiveOscillator::loadAnalysis(const float* data, size_t len){
   size_t at = 1 + np;
   for(size_t k = 0; k < np; ++k){
     float nf = data[1 + k];
-    if(!(nf >= 1 && nf < 16777216.0f) || nf != (float)(size_t)nf)
+    if(!fabs_below(nf, 16777216.0f) || !(nf >= 1) || nf != (float)(size_t)nf)
       return false;
     size_t pts = (size_t)nf;
     if(at + 3 * pts > len)
@@ -244,7 +246,10 @@ bool AdditiveOscillator::loadAnalysis(const float* data, size_t len){
     const float* e = data + at;
     for(size_t i = 0; i < pts; ++i){
       float tm = e[3 * i], r = e[3 * i + 1], a = e[3 * i + 2];
-      if(!(fabs_below(tm, 1e30f) && fabs_below(r, 1e30f) && fabs_below(a, 1e30f)))
+      if(!(is_finite(tm) && is_finite(r) && is_finite(a)))
+        return false;
+      // and below 1e30, so that the envelopes' differences and the partials' products stay finite
+      if(!(fabsf(tm) < 1e30f && fabsf(r) < 1e30f && fabsf(a) < 1e30f))
         return false;
       if(i > 0 && !(tm >= e[3 * i - 3]))
         return false;
@@ -286,6 +291,8 @@ void AdditiveOscillator::setPhase(float phase){
     Partial& p = partial[k];
     float r = freq != 0 && p.hz != 0 ? p.hz / freq : p.ratio;
     float th = r * phase;
+    if(!is_finite(th)) // a ratio and a phase whose product passes FLT_MAX: no phase to keep
+      th = 0;
     float c = cosf(th), y = sinf(th);
     state[k].y = y;
     state[k].x = c / p.ich + y * 0.5f * state[k].e;

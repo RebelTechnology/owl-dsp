@@ -1,7 +1,6 @@
 #ifndef __ZdfLadder_h__
 #define __ZdfLadder_h__
 
-#include <float.h>
 #include <string.h>
 #include "owlmath.h"
 #include "SignalProcessor.h"
@@ -117,7 +116,10 @@
  * loop's at each step); HQ's tracking takes four every 16 steps. The T
  * factors bottom out at 1 / (SAT_LIMIT SAT_SCALE_MAX) past
  * |drive v| = 365, which keeps the products the one division takes in
- * range. Host cost:
+ * range; past that HQ's loop is linear, so HQ holds the library's finite,
+ * bounded output for |drive x| up to 100, not for any input up to 1e6, and
+ * a block that runs away beyond it drops out (guard()). STANDARD holds it
+ * for input up to 1e6. Host cost:
  * tools/bench/TransistorLadderFilterBench.cpp.
  */
 class TransistorLadderFilter : public SignalProcessor {
@@ -140,8 +142,11 @@ public:
    * would grow without bound
    */
   static constexpr float INPUT_SCALE_MAX = 1e5f;
-  /** A block that leaves a stage's state above this (or NaN) resets the filter */
-  static constexpr float STATE_LIMIT = 1e4f;
+  /**
+   * HQ: a block that leaves a stage's state above this, or not finite, resets the filter. Far above the states of
+   * any input HQ holds (|drive x| up to 100: below 1e7)
+   */
+  static constexpr float STATE_LIMIT = 1e9f;
   /** Held stages: their T factors at the node values predicted this far past a pair's second step */
   static constexpr float HOLD_AHEAD = 1.5f;
   /**
@@ -201,8 +206,7 @@ public:
 
   /** Gain into the saturation, 0.01 to MAX_DRIVE; the output is scaled back */
   void setDrive(float d){
-    // NaN to MAX_DRIVE: std::max() and std::min() can each pass NaN through
-    drive = fabs_below(d, FLT_MAX) ? std::min(std::max(d, 0.01f), MAX_DRIVE) : MAX_DRIVE;
+    drive = std::clamp(d, 0.01f, MAX_DRIVE);
     invDrive = 1.0f / drive;
     satDrive = drive * (1.0f / SAT_LIMIT);
   }
@@ -274,14 +278,15 @@ public:
   }
 
   /**
-   * After a block: HQ at extreme settings (drives in the tens and more,
-   * inputs far above 1, resonance above 1, cutoff near the top) can still
-   * run away; a state past STATE_LIMIT, or not a number, then resets the
-   * filter and silences the block: a dropout rather than a filter stuck at
-   * inf or NaN
+   * After an HQ block. HQ's T factors bottom out past |drive v| = 365 (see
+   * SAT_SCALE_MAX), and past that its loop is linear and can grow: with
+   * |drive x| above about 100 at a high resonance it can run away. A state
+   * past STATE_LIMIT, or not finite, then resets the filter and silences
+   * the block: a dropout. STANDARD is bounded by its saturation and needs
+   * no check.
    */
   void guard(float* output, size_t len){
-    // fabs_below(): under -ffast-math a float compare can let NaN through
+    // fabs_below(): it tests the bits, so it holds for inf and NaN under -ffast-math
     if(!(fabs_below(s[0], STATE_LIMIT) && fabs_below(s[1], STATE_LIMIT) && fabs_below(s[2], STATE_LIMIT) &&
          fabs_below(s[3], STATE_LIMIT))){
       reset();
@@ -296,13 +301,13 @@ public:
     k = kTarget;
     float y;
     switch(kernel()){
-    case STD_1X: y = tick<STD_1X>(x, G, k); break;
-    case STD_2X: y = tick<STD_2X>(x, G, k); break;
+    case STD_1X: return tick<STD_1X>(x, G, k);
+    case STD_2X: return tick<STD_2X>(x, G, k);
     case HQ_1X: y = tick<HQ_1X>(x, g, k); break;
     case HQ_2X: y = tick<HQ_2X>(x, g, k); break;
     default: y = tick<HQ_2X_HOLD>(x, g, k); break;
     }
-    if(!fabs_below(y, STATE_LIMIT)){ // as guard(), per sample
+    if(!fabs_below(y, STATE_LIMIT)){ // HQ, as guard(), per sample
       reset();
       y = 0;
     }
@@ -327,7 +332,8 @@ public:
     g = gTarget;
     G = GTarget;
     k = kTarget;
-    guard(output, len);
+    if(mode == HQ)
+      guard(output, len);
   }
 
   /**
@@ -349,7 +355,8 @@ public:
     g = gTarget;
     G = GTarget;
     k = kTarget;
-    guard(output, len);
+    if(mode == HQ)
+      guard(output, len);
   }
 
   /** tanh(x) by the [5/4] Pade approximant, clamped to +-1 from |x| = SAT_LIMIT */

@@ -14,6 +14,7 @@ public:
     testRcAttack();
     testRcDecayRelease();
     testRcGates();
+    testHot();
   }
 
   void testRcAttack(){
@@ -181,5 +182,48 @@ public:
     CHECK_EQUAL(out[BLOCK - 1], 0.5f * [&]{ float v = 0; for(int k = 0; k < BLOCK; ++k) v = b.generate(); return v; }());
     FloatArray::destroy(in);
     FloatArray::destroy(out);
+  }
+
+  void testHot(){
+    TEST("RcEnvelope: hot input at extreme settings, finite and bounded");
+    // times, sustains and overshoots of +-1e30, 0 and 1e-30 (clamped to their ranges), random gates and triggers,
+    // audio up to 1e6: the level stays within [0, 1], so the output within the input's peak
+    const float E[] = {1e30f, -1e30f, 0, 1e-30f, 0.01f, 1.5f};
+    RcEnvelope* env = RcEnvelope::create(SR);
+    FloatArray in = FloatArray::create(BLOCK);
+    FloatArray out = FloatArray::create(BLOCK);
+    bool ok = true;
+    for(int e = 0; e < 216; ++e){
+      env->setAttack(E[e % 6]);
+      env->setDecay(E[(e / 6) % 6]);
+      env->setRelease(E[(e / 36) % 6]);
+      env->setSustain(E[(e + 1) % 6]);
+      env->setOvershoot(E[(e + 2) % 6]);
+      env->setRegate(e & 1);
+      for(int b = 0; b < 12; ++b){
+        if(b % 4 == 0)
+          (e & 2) ? env->trigger(b % 8 == 0, b) : env->gate(b % 8 == 0, b);
+        for(int i = 0; i < BLOCK; ++i)
+          in[i] = hotSample(1e6f);
+        env->process(in, out);
+        ok = ok && boundedSamples(out, BLOCK, 1e6f) && env->getLevel() >= 0 && fabs_below(env->getLevel(), 1.0001f);
+      }
+    }
+    // 3 s of gates at the shortest times
+    env->setAttack(0);
+    env->setDecay(0);
+    env->setRelease(0);
+    env->setOvershoot(1.001f);
+    for(int b = 0; b < 3 * SR / BLOCK; ++b){
+      env->gate(b % 3 != 0, b % BLOCK);
+      for(int i = 0; i < BLOCK; ++i)
+        in[i] = hotSample(1e6f);
+      env->process(in, out);
+      ok = ok && boundedSamples(out, BLOCK, 1e6f);
+    }
+    CHECK(ok);
+    FloatArray::destroy(in);
+    FloatArray::destroy(out);
+    RcEnvelope::destroy(env);
   }
 };

@@ -260,6 +260,69 @@ public:
     delete[] lr;
   }
 
+  // secs of noise at +-level through t, then as long of silence: every sample finite and below limit
+  static bool hotTank(SpringTank* t, float level, float secs, float limit){
+    float x[64], y[64];
+    bool ok = true;
+    for(size_t n = 0; n < 2 * secs * SR; n += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = n < secs * SR ? hotSample(level) : 0.0f;
+      t->process(x, y, 64);
+      ok = ok && boundedSamples(y, 64, limit);
+    }
+    return ok;
+  }
+
+  void testHot(){
+    TEST("SpringTank: hot input at extreme settings, finite and bounded");
+    // the input stage clips to within +-1.5 / 0.25, and the loops are allpasses (the low and wide-band chirps) under
+    // a gain of at most 1: even a lossless loop holding a quarter second of clipped noise stays near
+    // 6 sqrt(12000) ~ 700 times the cascades' gain, far below 1e6
+    bool ok = true;
+    for(int form = 0; form < 3; ++form){
+      SpringTank* t = form == 0 ? SpringTank::create(SR) : form == 1 ? SpringTank::createDownsampled(SR)
+        : SpringTank::create(SR, 100, 200, 2000, 0.1f, true);
+      for(float decay : {0.0f, 1e30f}){
+        t->setDecay(decay);
+        t->setPeriod(0.1f);
+        t->setDrip(1);
+        t->setModulation(1e30f, 1e30f);
+        t->setDispersion(0.9f);
+        t->setHighDispersion(-0.9f);
+        ok = ok && hotTank(t, 1e6f, 0.25f, 1e6f);
+        t->setDrip(0);
+        t->setPeriod(0);
+        ok = ok && hotTank(t, 1e30f, 0.25f, 1e6f);
+      }
+      SpringTank::destroy(t);
+    }
+    CHECK(ok);
+
+    TEST("SpringTank: extreme finite parameters, finite output");
+    ok = true;
+    const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f};
+    for(float v : extremes){
+      for(int setter = 0; setter < 9 && ok; ++setter){
+        SpringTank* t = setter % 2 ? SpringTank::createDownsampled(SR) : SpringTank::create(SR);
+        switch(setter){
+        case 0: case 1: t->setFc(v); break;
+        case 2: t->setPeriod(v); break;
+        case 3: t->setDecay(v); break;
+        case 4: t->setDispersion(v); break;
+        case 5: t->setHighDispersion(v); break;
+        case 6: t->setDrip(v); break;
+        case 7: t->setModulation(v, v); break;
+        default: t->setHighLevel(v); break;
+        }
+        ok = hotTank(t, 1, 0.1f, FLT_MAX);
+        if(!ok)
+          debugMessage("SpringTank extreme parameter, setter", v, (float)setter);
+        SpringTank::destroy(t);
+      }
+    }
+    CHECK(ok);
+  }
+
   SpringTankTestPatch(){
     {
       TEST("SpringTankCrossover: Parker's chirp below fs / 4, the crossover dip bounded");
@@ -400,7 +463,7 @@ public:
           x[i] = b < (int)(SR / 32) ? rng.nextBipolar() : 0;
         t->process(x, x, 32);
         for(size_t i = 0; i < 32; ++i){
-          finite = finite && x[i] == x[i] && fabsf(x[i]) < 1e6f;
+          finite = finite && fabs_below(x[i], 1e6f);
           peak = max(peak, fabsf(x[i]));
         }
       }
@@ -639,7 +702,7 @@ public:
           x[i] = b < (int)(SR / len) ? rng.nextBipolar() : 0;
         t->process(x, x, len);
         for(size_t i = 0; i < len; ++i){
-          finite = finite && x[i] == x[i] && fabsf(x[i]) < 1e6f;
+          finite = finite && fabs_below(x[i], 1e6f);
           peak = max(peak, fabsf(x[i]));
         }
       }
@@ -670,8 +733,7 @@ public:
         s->read(*line, b, 16, DelayTime(begin.samples - 12, begin.fraction),
                 DelayTime(end.samples - 12, end.fraction));
         s->read(*line, pa, pb, 12, 16, begin, end);
-        for(size_t i = 0; i < 16; ++i)
-          same = same && a[i] == pa[i] && b[i] == pb[i];
+        same = sameSamples(a, pa, 16, 1e-5f) && sameSamples(b, pb, 16, 1e-5f) && same;
         for(size_t i = 0; i < 16; ++i)
           x[i] = rng.nextBipolar();
         line->write(x, 16);
@@ -847,7 +909,7 @@ public:
           x[i] = b < (int)(SR / len) ? rng.nextBipolar() : 0;
         t->process(x, x, len);
         for(size_t i = 0; i < len; ++i){
-          finite = finite && x[i] == x[i] && fabsf(x[i]) < 1e6f;
+          finite = finite && fabs_below(x[i], 1e6f);
           peak = max(peak, fabsf(x[i]));
         }
       }
@@ -857,5 +919,6 @@ public:
         debugMessage("peak", peak);
       SpringTank::destroy(t);
     }
+    testHot();
   }
 };

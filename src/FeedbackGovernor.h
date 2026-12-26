@@ -81,6 +81,8 @@ public:
   static constexpr float BOUND = 2.0f;
   static constexpr float FADE_IN = 0.0005f;
   static constexpr float FADE_OUT = 0.02f;
+  /** The largest threshold and ceiling (+120 dB), so that the knee's powers stay finite */
+  static constexpr float MAX_LEVEL = 1e6f;
 
   FeedbackGovernor(float sr = 48000, float threshold = DEFAULT_THRESHOLD, float ceiling = DEFAULT_CEILING)
     : sr(sr) {
@@ -93,11 +95,11 @@ public:
 
   /**
    * Threshold T (linear up to it) and ceiling C (the largest output),
-   * C >= T > 0; a ceiling below the threshold is raised to it.
+   * MAX_LEVEL >= C >= T > 0; a ceiling below the threshold is raised to it.
    */
   void setClipper(float threshold, float ceiling){
-    T = std::max(threshold, 0.0f);
-    C = std::max(ceiling, T);
+    T = std::clamp(threshold, 0.0f, MAX_LEVEL);
+    C = std::clamp(ceiling, T, MAX_LEVEL);
     w = 2.0f * (C - T);
     L = T + w;
     inv2w = w > 0.0f ? 0.5f / w : 0.0f;
@@ -218,8 +220,6 @@ private:
   float limit(float x){
     float a = fabsf(x);
     env += (a > env ? att : rel) * (a - env);
-    // a NaN input would hold env at NaN, and the limiter off, for good
-    env = env >= 0.0f ? env : 0.0f;
     return env > level ? level / env : 1.0f;
   }
 

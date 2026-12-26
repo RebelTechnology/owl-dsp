@@ -470,6 +470,85 @@ public:
       CHECK(finite);
       CHECK(peak < 4.0f);
     }
+    {
+      TEST("LowPassGate: hot input at extreme settings, finite and bounded");
+      // linear in the signal: for input up to +-1e6 the output is within the input's level times the 2-pole's peak
+      // at Q = 10 (10, with the per-sample cutoff's movement) or the circuit's: 2e7 with margin
+      static float x[64], y[64], cv[64];
+      for(int circuit = 0; circuit < 2; ++circuit){
+        for(LowPassGate::Mode m : {LowPassGate::LOWPASS, LowPassGate::VCA, LowPassGate::BOTH}){
+          LowPassGate z(SR);
+          z.setMode(m);
+          z.setCircuit(circuit);
+          z.setQ(LowPassGate::MAX_Q);
+          z.setRange(0, SR);
+          z.setAttack(0);
+          z.setDecay(0);
+          z.setLevelDependence(1e30f);
+          RandomSource rng(13);
+          // the longest run at the most expensive setting
+          int blocks = circuit && m == LowPassGate::BOTH ? 2 * (int)SR / 64 : (int)SR / 4 / 64;
+          bool bounded = true;
+          for(int b = 0; b < blocks; ++b){
+            for(int i = 0; i < 64; ++i){
+              x[i] = (b & 8) ? (i & 32 ? 1e6f : -1e6f) : rng.nextBipolar() * 1e6f;
+              cv[i] = (b & 2) ? (i & 4 ? 1.0f : 0.0f) : rng.nextFloat();
+            }
+            if(b % 7 == 0)
+              z.ping(1);
+            if(b & 1)
+              z.process(x, y, cv, 64);
+            else
+              z.process(x, y, 64);
+            bounded = bounded && boundedSamples(y, 64, 2e7f);
+          }
+          CHECK(bounded);
+        }
+      }
+      // extreme finite settings, one at a time
+      for(int circuit = 0; circuit < 2; ++circuit){
+        for(int which = 0; which < 12; ++which){
+          for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+            LowPassGate z(SR);
+            z.setCircuit(circuit);
+            switch(which){
+            case 0: z.setAttack(v); break;
+            case 1: z.setDecay(v); break;
+            case 2: z.setLevelDependence(v); break;
+            case 3: z.setRange(v, 1000); break;
+            case 4: z.setRange(100, v); break;
+            case 5: z.setQ(v); break;
+            case 6: z.setControl(v); break;
+            case 7: z.setPingTime(v); break;
+            case 8: z.setLevel(v); break;
+            case 9: z.setCurrentMap(v, 0.1f); break;
+            case 10: z.setCurrentMap(0.4f, v); break;
+            default: z.setMode(LowPassGate::LOWPASS); z.setQ(LowPassGate::MAX_Q); break;
+            }
+            RandomSource rng(17);
+            bool finite = true;
+            for(int b = 0; b < 40; ++b){
+              for(int i = 0; i < 64; ++i){
+                x[i] = rng.nextBipolar();
+                cv[i] = which == 11 ? v : rng.nextFloat();
+              }
+              if(b % 10 == 0)
+                z.ping(which == 11 ? v : 1);
+              if(b < 20){
+                z.process(x, y, 64);
+              }else if(b < 30){
+                for(int i = 0; i < 64; ++i)
+                  y[i] = z.process(x[i]);
+              }else{
+                z.process(x, y, cv, 64);
+              }
+              finite = finite && boundedSamples(y, 64, 100);
+            }
+            CHECK(finite);
+          }
+        }
+      }
+    }
   }
 
   /** The control whose LED current is level, in the default current map */

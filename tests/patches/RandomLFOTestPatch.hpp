@@ -319,5 +319,67 @@ public:
       lfo.reset();
       CHECK_EQUAL(lfo.getSample().re, 1.0f);
     }
+    {
+      TEST("RandomLFO: hot input at extreme settings, finite and bounded");
+      // frequencies and bands of +-1e30, 0 and 1e-30 (clamped to their ranges) and the extremes of the ranges
+      const float E[] = {1e30f, -1e30f, 0, 1e-30f, SR, 0.001f};
+      FloatArray y = FloatArray::create(BLOCK);
+      ComplexFloatArray z = ComplexFloatArray::create(BLOCK);
+      FloatArray co = FloatArray::create(BLOCK);
+      FloatArray si = FloatArray::create(BLOCK);
+      bool lfo = true, noise = true, quad = true;
+      RandomLFO r(SR, 3);
+      BandLimitedNoise n(SR, 3);
+      QuadratureLFO q(SR);
+      for(int e = 0; e < 36; ++e){
+        // the spline overshoots its knots by at most 1.25 times: within [-1, 1]
+        r.setFrequency(E[e % 6]);
+        for(int b = 0; b < 40; ++b){
+          r.generate(y);
+          lfo = lfo && boundedSamples(y, BLOCK, 1.0001f);
+        }
+        // RMS 1, Gaussian-like: within 10 RMS
+        n.setBand(E[e % 6], E[(e / 6) % 6]);
+        for(int b = 0; b < 40; ++b){
+          n.generate(y);
+          noise = noise && boundedSamples(y, BLOCK, 10);
+        }
+        // the phasor keeps unit magnitude, per block and per sample, whatever its frequency and phase
+        q.setFrequency(E[e % 6] * (e & 1 ? -1 : 1));
+        q.setPhase(E[(e / 6) % 6]);
+        for(int b = 0; b < 40; ++b){
+          if(b & 1){
+            q.generate(z);
+            for(int i = 0; i < BLOCK; ++i)
+              quad = quad && fabs_below(z[i].re, 1.001f) && fabs_below(z[i].im, 1.001f);
+          }else{
+            q.generate(co, si);
+            quad = quad && boundedSamples(co, BLOCK, 1.001f) && boundedSamples(si, BLOCK, 1.001f);
+            ComplexFloat c = q.generate();
+            quad = quad && fabs_below(c.re, 1.001f) && fabs_below(c.im, 1.001f);
+          }
+        }
+        quad = quad && fabs_below(q.getMagnitude() - 1, 1e-3f);
+      }
+      // 3 s each at the fastest settings
+      r.setFrequency(SR);
+      n.setBand(n.getControlRate(), n.getControlRate());
+      q.setFrequency(0.5f * SR);
+      for(int b = 0; b < 3 * SR / BLOCK; ++b){
+        r.generate(y);
+        lfo = lfo && boundedSamples(y, BLOCK, 1.0001f);
+        n.generate(y);
+        noise = noise && boundedSamples(y, BLOCK, 10);
+        q.generate(co, si);
+        quad = quad && boundedSamples(co, BLOCK, 1.001f) && boundedSamples(si, BLOCK, 1.001f);
+      }
+      CHECK(lfo);
+      CHECK(noise);
+      CHECK(quad);
+      FloatArray::destroy(y);
+      ComplexFloatArray::destroy(z);
+      FloatArray::destroy(co);
+      FloatArray::destroy(si);
+    }
   }
 };

@@ -364,6 +364,8 @@ public:
   static constexpr float MIN_CUTOFF = 5.0f;
   // below this the vactrol is dark: v is set to 0, so its decay never reaches denormals
   static constexpr float DARK = 1e-9f;
+  /** The longest ping, samples (2^30: over six hours at 48 kHz) */
+  static constexpr float MAX_PING_SAMPLES = 1073741824.0f;
 
   LowPassGate(float sr = 48000);
 
@@ -457,10 +459,13 @@ public:
     return control;
   }
 
-  /** The ping's length in ms */
+  /** The ping's length in ms, at most MAX_PING_SAMPLES */
   void setPingTime(float ms){
     pingMs = std::max(ms, 0.0f);
-    pingSamples = (int)(pingMs * 0.001f * sr + 0.5f);
+    // a count: held to MAX_PING_SAMPLES, and a NaN must not become one (fabs_below() tests the bits, so it holds
+    // under -ffast-math)
+    float n = pingMs * 0.001f * sr + 0.5f;
+    pingSamples = fabs_below(n, MAX_PING_SAMPLES) ? (int)n : n > 0 ? (int)MAX_PING_SAMPLES : 0;
   }
   float getPingTime() const {
     return pingMs;

@@ -226,6 +226,34 @@ public:
     }
   }
 
+  void testHot(){
+    TEST("FDNBandSplit: hot input at extreme settings, finite and bounded");
+    // frozen, the band split at its lowest and highest crossovers, the time-varying matrix on and off
+    bool ok = true;
+    for(float hz : {1e-30f, 1.0f, 1e30f}){
+      for(int tv = 0; tv < 2; ++tv){
+        FDN<8>* f = FDN<8>::create(SR);
+        f->setT60(infinity());
+        f->setTimeVarying(tv);
+        f->setCrossover(hz);
+        ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+        FDN<8>::destroy(f);
+      }
+    }
+    CHECK(ok);
+
+    TEST("FDNBandSplit: extreme finite parameters, finite output");
+    ok = true;
+    for(float v : EXTREMES){
+      FDN<4>* f = FDN<4>::create(SR);
+      f->setTimeVarying(true);
+      f->setCrossover(v);
+      ok = ok && finiteRun(f, 1, 0.1f, 0.1f);
+      FDN<4>::destroy(f);
+    }
+    CHECK(ok);
+  }
+
   FDNBandSplitTestPatch(){
     {
       TEST("band split: lossless energy held over 10 minutes");
@@ -254,5 +282,6 @@ public:
       testOff<8>();
       testOff<16>();
     }
+    testHot();
   }
 };

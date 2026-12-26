@@ -282,11 +282,11 @@ private:
     return p;
   }
 
-  /** p in [0, 1), for any p */
+  /** p in [0, 1), for any p: NaN and inf too, as the phase becomes a table index */
   static inline float wrap(float p){
-    if(p >= 1 || p < 0){
+    if(bitsOf(p) >= 0x3f800000u){ // as step()
       p -= floorf(p);
-      if(p >= 1) // a tiny negative phase rounds up to 1
+      if(bitsOf(p) >= 0x3f800000u) // a tiny negative phase rounds up to 1; NaN
         p = 0;
     }
     return p;
@@ -358,10 +358,7 @@ public:
     return tables ? tables->getTable(j) : FloatArray();
   }
   void setPhase(float ph){
-    phase = ph * float(1 / (2 * M_PI));
-    phase -= floorf(phase);
-    if(phase >= 1)
-      phase = 0;
+    phase = wrap(ph * float(1 / (2 * M_PI)));
   }
   float getSample(){
     return sampleAt(incr);

@@ -1230,6 +1230,35 @@ public:
       CHECK(finite);
       FmVoice::destroy(v);
     }
+    {
+      // every float setter at its extremes and past them (the bend, the output gain, the index limit), at full
+      // output levels and feedback 7, in each feedback mode and a few algorithms: six operators of gain 1 at most,
+      // times the output gain, so below 8 |gain| (or 8)
+      TEST("FmVoice: hot input at extreme settings, finite and bounded");
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 48, -48, 1};
+      const uint8_t full[6] = {99, 99, 99, 99, 99, 99};
+      float y[64];
+      bool ok = true;
+      for(int alg : {1, 4, 32})
+        for(int mode = 0; mode < 3; ++mode){
+          FmVoice* v = FmVoice::create(SR, 32, table);
+          FmPatch p = flatPatch(alg, full);
+          p.feedback = 7;
+          v->setPatch(p);
+          v->setFeedbackMode(mode);
+          v->noteOn(alg == 4 ? 0 : 127, 127);
+          for(int b = 0; b < 160; ++b){
+            v->setPitchBend(extremes[b % 7]);
+            float g = extremes[(b / 7) % 7];
+            v->setOutputGain(g);
+            v->setIndexLimit(extremes[(b / 3) % 7] * 400);
+            v->generate(FloatArray(y, 64));
+            ok = ok && boundedSamples(y, 64, 8 * max(fabsf(g), 1.0f));
+          }
+          FmVoice::destroy(v);
+        }
+      CHECK(ok);
+    }
     FmSineTable::destroy(table);
   }
 };

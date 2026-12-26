@@ -593,16 +593,14 @@ public:
     CHECK(er->getPatternTime(0, 50) != t0);
     er->scatter(500, 0.15f, EarlyReflections::DECAY, 0.5f, 10);
     CHECK_EQUAL((float)er->getPatternCount(0), 128.0f);
-    // an infinite or NaN T60 is flat: every gain +-1 / sqrt(count)
-    for(float t60 : {infinity(), notANumber()}){
-      er->scatter(100, 0.15f, EarlyReflections::DECAY, t60, 9);
-      bool flat = true;
-      for(size_t m = 0; m < 100; ++m){
-        float g = er->getPatternGain(0, m);
-        flat = flat && finiteSample(g) && fabsf(fabsf(g) - 0.1f) < 1e-6f;
-      }
-      CHECK(flat);
+    // an infinite T60 is flat: every gain +-1 / sqrt(count)
+    er->scatter(100, 0.15f, EarlyReflections::DECAY, infinity(), 9);
+    bool flat = true;
+    for(size_t m = 0; m < 100; ++m){
+      float g = er->getPatternGain(0, m);
+      flat = flat && finiteSample(g) && fabsf(fabsf(g) - 0.1f) < 1e-6f;
     }
+    CHECK(flat);
     EarlyReflections::destroy(er);
   }
 
@@ -1241,6 +1239,88 @@ public:
     EarlyReflections::destroy(staged);
   }
 
+  // secs of noise at +-level through e, then as long of silence, stereo: every sample finite and below limit
+  static bool hotTaps(EarlyReflections* e, float level, float secs, float limit){
+    float x[64], l[64], r[64];
+    bool ok = true;
+    for(size_t n = 0; n < 2 * secs * SR; n += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = n < secs * SR ? hotSample(level) : 0.0f;
+      e->process(x, l, r, 64);
+      ok = ok && boundedSamples(l, 64, limit) && boundedSamples(r, 64, limit);
+    }
+    return ok;
+  }
+
+  void testHot(){
+    TEST("EarlyReflections: hot input at extreme settings, finite and bounded");
+    // a FIR of at most 256 taps per output, each of gain at most 1 (a room's taps fall with distance from 1, a
+    // scatter's have unit energy) through shelves of gain at most 1: no output passes 256 times the input's peak
+    const float limit = 1e6f * 256;
+    bool ok = true;
+    for(float size : {0.01f, 16.0f}){
+      EarlyReflections* e = EarlyReflections::create(SR, 0.5f, 256, 2);
+      e->setSize(size);
+      for(size_t g = 0; g < EarlyReflections::MAX_GROUPS; ++g)
+        e->setGroupFilter(g, g % 2 ? 1.0f : 0.0f, g % 2 ? 0.0f : 1.0f, g % 2 ? 1.0f : 0.49f * SR);
+      e->scatter(256, 0.5f, EarlyReflections::REVERSE, 1e-30f, 1);
+      ok = ok && hotTaps(e, 1e6f, 0.25f, limit);
+      e->scatter(256, 0.5f, EarlyReflections::DECAY, 1e30f, 2);
+      ok = ok && hotTaps(e, 1e6f, 0.25f, limit);
+      EarlyReflections::Room room;
+      room.order = 20;
+      room.groups = EarlyReflections::MAX_GROUPS;
+      room.reflection = 1;
+      room.direct = true;
+      e->setRoom(room);
+      ok = ok && hotTaps(e, 1e6f, 0.25f, limit);
+      EarlyReflections::destroy(e);
+    }
+    CHECK(ok);
+
+    TEST("EarlyReflections: extreme finite parameters, finite output");
+    ok = true;
+    const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f};
+    for(float v : extremes){
+      for(int setter = 0; setter < 6 && ok; ++setter){
+        EarlyReflections* e = EarlyReflections::create(SR, 0.25f, 64, 2);
+        e->setFadeLength(64);
+        e->scatter(64, 0.1f, EarlyReflections::DECAY, 0.5f, 3);
+        hotTaps(e, 1, 0.01f, FLT_MAX); // running, so that the change fades
+        float t[4] = {v, 0.01f, -v, 0.1f}, g[4] = {1, v, 1, -v};
+        EarlyReflections::Room room;
+        switch(setter){
+        case 0: e->setSize(v); break;
+        case 1: e->setTaps(t, g, 4); break;
+        case 2: e->setGroupFilter(0, v, -v, v); break;
+        case 3: e->scatter(64, v, EarlyReflections::REVERSE, v, 4); break;
+        case 4:
+          for(int a = 0; a < 3; ++a){
+            room.size[a] = v;
+            room.source[a] = -v;
+            room.listener[a] = v;
+          }
+          room.spacing = v;
+          room.reflection = v;
+          room.c = v;
+          e->setRoom(room);
+          break;
+        default:
+          room.walls[0] = v;
+          room.c = 1e30f;
+          room.size[1] = 1e-30f;
+          e->setRoom(room);
+          break;
+        }
+        ok = hotTaps(e, 1, 0.1f, FLT_MAX);
+        if(!ok)
+          debugMessage("EarlyReflections extreme parameter, setter", v, (float)setter);
+        EarlyReflections::destroy(e);
+      }
+    }
+    CHECK(ok);
+  }
+
   EarlyReflectionsTestPatch(){
     testTaps();
     testProcess();
@@ -1251,5 +1331,6 @@ public:
     testGroups();
     testBlocked();
     testStaged();
+    testHot();
   }
 };

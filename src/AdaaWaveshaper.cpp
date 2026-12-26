@@ -85,7 +85,8 @@ void AdaaWaveshaper::destroy(AdaaWaveshaper* obj){
 void AdaaWaveshaper::allocate(size_t size, float range){
   curve = LUT;
   n = size < 2 ? 2 : (int)size;
-  R = range > 0.0f ? range : 1.0f; // NaN too
+  // within 1e-20 to 1e30, so that a table position and the integrals stay finite for input up to +-1e6
+  R = range > 0.0f ? std::clamp(range, 1e-20f, 1e30f) : 1.0f;
   h = 2.0f * R / (n - 1);
   invh = 1.0f / h;
   f = new float[n];

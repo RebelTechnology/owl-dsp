@@ -89,7 +89,7 @@ public:
       for(int i = 0; i < N; ++i){
         float y = gov[i]->process(k * s[i] + in);
         lines[i]->write(y);
-        finite = finite && y == y && fabsf(y) < 1e30f;
+        finite = finite && is_finite(y);
         peak = max(peak, fabsf(y));
         if(n >= len - SR)
           lastPeak = max(lastPeak, fabsf(y));
@@ -264,12 +264,60 @@ public:
       g.reset();
       CHECK_EQUAL(g.getGain(), 1.0f);
       CHECK_EQUAL(g.process(0.1f), 0.1f);
-      // a NaN input does not leave the limiter off
-      g.process(notANumber());
-      CHECK(finiteSample(g.getGain()));
-      for(int n = 0; n < 1000; ++n)
-        g.process(0.9f);
-      CHECK(g.getGain() < 0.5f);
+    }
+    {
+      TEST("FeedbackGovernor: hot input at extreme settings, finite and bounded");
+      // input up to +-1e6: the output within BOUND times the ceiling with ADAA, the ceiling without
+      RandomSource rng(19);
+      float in[64], out[64];
+      for(int on = 0; on < 2; ++on){
+        for(float level : {0.0f, 0.3f}){
+          for(float t : {0.0f, 0.5f, FeedbackGovernor::MAX_LEVEL}){
+            FeedbackGovernor g(SR);
+            g.setAntialiasing(on);
+            g.setClipper(t, FeedbackGovernor::MAX_LEVEL);
+            g.setLimiter(level, 0.01f, 0.2f);
+            // the longest run at the most extreme setting
+            int blocks = on && level == 0.0f && t == 0.5f ? 2 * (int)SR / 64 : (int)SR / 4 / 64;
+            bool bounded = true;
+            for(int b = 0; b < blocks; ++b){
+              for(int i = 0; i < 64; ++i)
+                in[i] = (b & 8) ? (i & 1 ? 1e6f : -1e6f) : rng.nextBipolar() * (b & 4 ? 1e6f : 1e3f);
+              g.process(in, out, 64);
+              float bound = nextafterf(FeedbackGovernor::BOUND * g.getCeiling(), INFINITY);
+              bounded = bounded && boundedSamples(out, 64, bound);
+            }
+            CHECK(bounded);
+          }
+        }
+      }
+      // extreme finite settings, one at a time
+      for(int which = 0; which < 5; ++which){
+        for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+          FeedbackGovernor g(SR);
+          switch(which){
+          case 0: g.setClipper(v, 1); break;
+          case 1: g.setClipper(0.5f, v); break;
+          case 2: g.setLimiter(v); break;
+          case 3: g.setLimiter(0.3f, v, 0.2f); break;
+          default: g.setLimiter(0.3f, 0, v); break;
+          }
+          bool finite = true;
+          for(int b = 0; b < 40; ++b){
+            for(int i = 0; i < 64; ++i)
+              in[i] = rng.nextBipolar() * (b & 1 ? 1e6f : 2.0f);
+            if(b < 20){
+              g.process(in, out, 64);
+            }else{
+              for(int i = 0; i < 64; ++i)
+                out[i] = g.process(in[i]);
+            }
+            float bound = nextafterf(FeedbackGovernor::BOUND * g.getCeiling(), INFINITY);
+            finite = finite && boundedSamples(out, 64, bound);
+          }
+          CHECK(finite);
+        }
+      }
     }
   }
 };

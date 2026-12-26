@@ -572,6 +572,54 @@ public:
       WavetableWarpOscillator::destroy(osc);
     }
 
+    {
+      // every setter at its extremes and past them, a block at a time, with FM up to +-1e30 (it scales the
+      // increment, which is held to +-fs/2), in each mode, block and per-sample: the bank's frames swing +-1,
+      // and the warped reads with their corrections stay within the bound of the test above
+      TEST("WavetableWarpOscillator: hot input at extreme settings, finite and bounded");
+      {
+        // FORMANT's ratio becomes a table index: a NaN amount reads in bounds, and after a valid one and reset()
+        // the output is finite
+        WavetableWarpOscillator* osc = WavetableWarpOscillator::create(bank);
+        osc->setMode(WavetableWarpOscillator::FORMANT);
+        osc->setFrequency(440);
+        float y[BLOCK];
+        osc->setAmount(notANumber());
+        osc->generate(FloatArray(y, BLOCK));
+        osc->setAmount(0.5f);
+        osc->reset();
+        osc->generate(FloatArray(y, BLOCK));
+        CHECK(boundedSamples(y, BLOCK, 2.0f));
+        WavetableWarpOscillator::destroy(osc);
+      }
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 24000, -24000, 3000};
+      float fm[BLOCK], y[BLOCK];
+      bool ok = true;
+      for(int m = 0; m < 4; ++m){
+        WavetableWarpOscillator* osc = WavetableWarpOscillator::create(bank);
+        osc->setMode((WavetableWarpOscillator::Mode)m);
+        for(int b = 0; b < 750; ++b){
+          osc->setFrequency(extremes[b % 7]);
+          osc->setAmount(extremes[(b / 7) % 7]);
+          osc->setPosition(extremes[(b / 3) % 7]);
+          osc->setBendCenter(extremes[(b / 5) % 7]);
+          if(b % 11 == 0)
+            osc->setPhase(extremes[(b / 11) % 7]);
+          float level = b % 3 == 0 ? 0 : b % 3 == 1 ? 1e6f : 1e30f;
+          for(size_t i = 0; i < BLOCK; ++i)
+            fm[i] = hotSample(level);
+          if(b % 4 == 3)
+            for(size_t i = 0; i < BLOCK; ++i)
+              y[i] = osc->generate(fm[i]);
+          else
+            osc->generate(FloatArray(y, BLOCK), FloatArray(fm, BLOCK));
+          ok = ok && boundedSamples(y, BLOCK, 2.0f);
+        }
+        WavetableWarpOscillator::destroy(osc);
+      }
+      CHECK(ok);
+    }
+
     MipWavetableOscillator::destroy(sine);
     MipWavetableOscillator::destroy(saw);
     MipWavetableOscillator::destroy(bank);

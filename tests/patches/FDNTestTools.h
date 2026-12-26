@@ -109,6 +109,46 @@ struct FDNTestTools {
     return same;
   }
 
+  /*
+   * Hot input: secs of noise at +-level into f, then rest seconds of silence, stereo in blocks of 64; true if every
+   * sample is finite and below limit (fabs_below(): it tests the bits, so NaN and inf fail under -ffast-math too)
+   */
+  template<class F>
+  static bool hotRun(F* f, float level, float secs, float rest, float limit, uint32_t seed = 1){
+    return run(f, level, secs, rest, seed, [limit](float y){ return fabs_below(y, limit); });
+  }
+  /* as hotRun(), true if every sample is finite (is_finite()) */
+  template<class F>
+  static bool finiteRun(F* f, float level, float secs, float rest, uint32_t seed = 1){
+    return run(f, level, secs, rest, seed, [](float y){ return is_finite(y) != 0; });
+  }
+  template<class F, class P>
+  static bool run(F* f, float level, float secs, float rest, uint32_t seed, P ok1){
+    Rng rng(seed);
+    float x[64], l[64], r[64];
+    const size_t n = (size_t)(secs * SR), m = (size_t)((secs + rest) * SR);
+    bool ok = true;
+    for(size_t done = 0; done < m && ok; done += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = done < n ? rng.uniform(-level, level) : 0.0f;
+      f->process(x, l, r, 64);
+      for(size_t i = 0; i < 64; ++i)
+        ok = ok && ok1(l[i]) && ok1(r[i]);
+    }
+    return ok;
+  }
+
+  /*
+   * The bound of a hot run of 0.5 s at +-1e6: a lossless (frozen) loop sums the input's energy, so the lines peak
+   * near 1e6 sqrt(24000), about 2e8, and the tone corrector's make-up adds at most 60 dB: 1e12 leaves room. A loop
+   * that grew would pass it within a second.
+   */
+  static constexpr float HOT_LEVEL = 1e6f;
+  static constexpr float HOT_LIMIT = 1e12f;
+
+  // extreme finite parameters: huge, zero, tiny, negative
+  static constexpr float EXTREMES[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f};
+
 };
 
 #endif // __FDNTestTools_h__

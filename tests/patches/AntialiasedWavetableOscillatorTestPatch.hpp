@@ -422,6 +422,53 @@ public:
       FloatArray::destroy(table);
       FloatArray::destroy(tiny);
     }
+    {
+      // every setter at its extremes and past them, with FM up to +-1e30 cycles a sample, block and per-sample:
+      // the saw swings +-1, and the interpolated, crossfaded levels stay within it (an increment past fs/2 is
+      // silence)
+      TEST("AntialiasedWavetableOscillator: hot input at extreme settings, finite and bounded");
+      FloatArray table = saw(256);
+      AntialiasedWavetableOscillator* osc = AntialiasedWavetableOscillator::create(SR, table);
+      {
+        // the phase becomes a table index: a NaN phase or FM sample reads in bounds, and the output is finite
+        // after a valid phase
+        float y[64], fm[64];
+        osc->setFrequency(440);
+        for(size_t i = 0; i < 64; ++i)
+          fm[i] = i == 3 ? notANumber() : 0;
+        osc->generate(FloatArray(y, 64), FloatArray(fm, 64));
+        osc->generate(notANumber());
+        osc->generate(FloatArray(y, 64));
+        osc->setPhase(notANumber());
+        osc->generate(FloatArray(y, 64), FloatArray(fm, 64));
+        osc->setPhase(0);
+        osc->generate(FloatArray(y, 64));
+        CHECK(boundedSamples(y, 64, 1.5f));
+      }
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 24000, -24000, 3000};
+      float fm[64], y[64];
+      bool ok = true;
+      for(int b = 0; b < 1500; ++b){
+        osc->setFrequency(extremes[b % 7]);
+        if(b % 11 == 0)
+          osc->setPhase(extremes[(b / 11) % 7]);
+        // FM in cycles a sample: +-1e-3 a usual depth, +-1e30 hot
+        float level = b % 3 == 0 ? 0 : b % 3 == 1 ? 1e-3f : 1e30f;
+        for(size_t i = 0; i < 64; ++i)
+          fm[i] = hotSample(level);
+        if(b % 4 == 3)
+          for(size_t i = 0; i < 64; ++i)
+            y[i] = osc->generate(fm[i]);
+        else if(b % 4 == 2)
+          osc->generate(FloatArray(y, 64));
+        else
+          osc->generate(FloatArray(y, 64), FloatArray(fm, 64));
+        ok = ok && boundedSamples(y, 64, 1.5f);
+      }
+      CHECK(ok);
+      AntialiasedWavetableOscillator::destroy(osc);
+      FloatArray::destroy(table);
+    }
   }
   ~AntialiasedWavetableOscillatorTestPatch(){
     FloatArray::destroy(cosine);

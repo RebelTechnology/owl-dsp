@@ -127,17 +127,6 @@ public:
     for(size_t m = 0; m < v->getPulseCount(); ++m)
       unit = unit && fabsf(v->getGain(0, m)) == 1.0f;
     CHECK(unit);
-    // and so is a NaN one
-    for(int k = 0; k < 2; ++k){
-      if(k)
-        v->configure(1500, 0.01f, notANumber());
-      else
-        v->setT60(notANumber());
-      unit = true;
-      for(size_t m = 0; m < v->getPulseCount(); ++m)
-        unit = unit && finiteSample(v->getGain(0, m)) && fabsf(v->getGain(0, m)) == 1.0f;
-      CHECK(unit);
-    }
     VelvetNoise::destroy(v);
   }
 
@@ -243,8 +232,13 @@ public:
       exact = exact && hit;
     }
     CHECK(exact);
-    d->setSpread(notANumber()); // NaN takes 0
+    // a NaN spread, which slot() makes an index of, takes 0: every pulse on a filter
+    d->setSpread(notANumber());
     CHECK_EQUAL(d->getSpread(), 0.0f);
+    bool inRange = true;
+    for(size_t m = 0; m < d->getPulseCount(); ++m)
+      inRange = inRange && d->getSlot(0, m) < K;
+    CHECK(inRange);
     d->setSpread(0.5f);
     double early = 0, late = 0;
     size_t ne = 0, nl = 0, n = d->getPulseCount();
@@ -971,6 +965,66 @@ public:
     DarkVelvet::destroy(ref);
   }
 
+  // secs of noise at +-level through v, then as long of silence, stereo: every sample finite and below limit
+  static bool hotVelvet(VelvetNoise* v, float level, float secs, float limit){
+    float x[64], l[64], r[64];
+    bool ok = true;
+    for(size_t n = 0; n < 2 * secs * SR; n += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = n < secs * SR ? hotSample(level) : 0.0f;
+      v->process(x, l, r, 64);
+      ok = ok && boundedSamples(l, 64, limit) && boundedSamples(r, 64, limit);
+    }
+    return ok;
+  }
+
+  void testHot(){
+    TEST("VelvetNoise: hot input at extreme settings, finite and bounded");
+    // a FIR of at most 2001 pulses of gain at most 1 (the dark filters each of unity gain at DC, at most 1
+    // anywhere): no output passes 2001 times the input's peak
+    const float limit = 1e6f * 2002;
+    bool ok = true;
+    for(int dark = 0; dark < 2; ++dark){
+      for(int normalised = 0; normalised < 2; ++normalised){
+        for(float t60 : {1e-30f, 1e30f, infinity()}){
+          VelvetNoise* v = dark ? DarkVelvet::create(SR, 1.0f, 2000, 2) : VelvetNoise::create(SR, 1.0f, 2000, 2);
+          v->setNormalised(normalised);
+          v->configure(2000, 1.0f, t60);
+          ok = ok && hotVelvet(v, 1e6f, 0.25f, limit);
+          if(dark)
+            DarkVelvet::destroy((DarkVelvet*)v);
+          else
+            VelvetNoise::destroy(v);
+        }
+      }
+    }
+    CHECK(ok);
+
+    TEST("VelvetNoise: extreme finite parameters, finite output");
+    ok = true;
+    const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f, -1e-30f};
+    for(float x : extremes){
+      for(int setter = 0; setter < 6 && ok; ++setter){
+        DarkVelvet* d = DarkVelvet::create(SR, 0.25f, 2000, 2);
+        d->setFadeLength(64);
+        hotVelvet(d, 1, 0.01f, FLT_MAX); // running, so that the change fades
+        switch(setter){
+        case 0: d->setDensity(x); break;
+        case 1: d->setLength(x); break;
+        case 2: d->setT60(x); break;
+        case 3: d->configure(x, x, x); break;
+        case 4: d->setSpread(x); break;
+        default: d->setDictionary(8, x, -x); break;
+        }
+        ok = hotVelvet(d, 1, 0.1f, FLT_MAX);
+        if(!ok)
+          debugMessage("VelvetNoise extreme parameter, setter", x, (float)setter);
+        DarkVelvet::destroy(d);
+      }
+    }
+    CHECK(ok);
+  }
+
   VelvetNoiseTestPatch(){
     testTable();
     testSeeds();
@@ -987,5 +1041,6 @@ public:
     testNoAllocation();
     testShortInput();
     testDarkDictionary();
+    testHot();
   }
 };

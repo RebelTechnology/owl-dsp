@@ -341,5 +341,33 @@ public:
     delete[] in;
     delete[] out;
     delete[] internal;
+    {
+      TEST("RateChanger: hot input at extreme settings, finite and bounded");
+      // +-1e6 in, X: down and up are each a windowed sinc, whose taps sum to about 1.3 in magnitude: within 1e7
+      const float x[] = {0, 1e-30f, 1e30f, -1e30f, 1, 0.3f, -5, 0.01f};
+      const RateScale scales[] = {RATE_FREE, RATE_OCTAVES, RATE_FIFTHS, RATE_SEMITONES, RATE_ERAS};
+      bool ok = true;
+      for(int c = 0; c < 4; ++c){
+        RateChanger* rc = RateChanger::create(64, x[c + 1]);
+        ok = ok && rc->getMinRatio() >= 1.0f / 64 && rc->getMinRatio() <= 1;
+        float in[64], mid[64], out[64];
+        for(int k = 0; k < 40; ++k){ // 0.5 s each, new settings every 10 blocks
+          rc->setScale(scales[k % 5]);
+          rc->setRatio(x[(k + c) % 8]);
+          rc->setHysteresis(x[(k + 2) % 8]);
+          rc->setGlide(x[(k + 3) % 8]);
+          for(int n = 0; n < 10; ++n){
+            for(int i = 0; i < 64; ++i)
+              in[i] = hotSample(1e6f);
+            size_t count = rc->down(in, mid, 64);
+            ok = ok && count <= 64 && boundedSamples(mid, count, 1e7f);
+            rc->up(mid, count, out, 64);
+            ok = ok && boundedSamples(out, 64, 1e7f);
+          }
+        }
+        RateChanger::destroy(rc);
+      }
+      CHECK(ok);
+    }
   }
 };

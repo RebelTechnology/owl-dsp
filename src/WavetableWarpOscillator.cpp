@@ -142,7 +142,8 @@ void WavetableWarpOscillator::block(float* out, const float* fm, size_t n){
         float warp = amp * (sin32(phase - centre) + sin32(centre));
         y = tone(tap, phase + (uint32_t)(int32_t)warp);
       }else if constexpr(M == FORMANT){
-        uint32_t i = (uint32_t)rl;
+        // an index into LOG2N: at most FORMANT_MAX, for any rl (NaN too: fabs_below() tests the bits)
+        uint32_t i = fabs_below(rl, FORMANT_MAX) ? (uint32_t)rl : (uint32_t)FORMANT_MAX;
         float fr = rl - i;
         fr *= fr * (3 - 2 * fr);
         if(i != fn){

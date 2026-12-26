@@ -351,32 +351,69 @@ public:
       }
     }
     {
-      TEST("LUT edge cases: NaN input, a short table, a bad range");
+      TEST("LUT edge cases: a NaN input stays in the table, a short table, a bad range");
       const float one[] = {0.3f};
       AdaaWaveshaper* a = AdaaWaveshaper::create(one, 1, 1.0f);
       CHECK_CLOSE(a->shape(1.0f), 0.3f, 1e-6f);
       CHECK_CLOSE(a->shape(-1.0f), 0.3f, 1e-6f);
       const float ramp[] = {-1.0f, 0.0f, 1.0f};
       AdaaWaveshaper* b = AdaaWaveshaper::create(ramp, 3, -2.0f);
+      CHECK_CLOSE(b->shape(0.5f), 0.5f, 1e-6f); // range 1
+      // NaN is the caller's error, and may give NaN, but must not index outside the table (the sanitizers check)
       bool finite = true;
       const float nan = notANumber();
       for(AdaaWaveshaper* g : {a, b, lut}){
         g->reset();
         g->process(nan);
-        finite = finite && finiteSample(g->process(0.0f)); // the mean over NaN and 0
-        for(int n = 0; n < 4; ++n)
-          finite = finite && finiteSample(g->process(0.25f * n));
-        finite = finite && finiteSample(g->shape(nan)) && finiteSample(g->shape(0.5f));
-        for(float x = -5.0f; x <= 5.0f; x += 0.25f)
-          finite = finite && finiteSample(g->mean(nan, x)) && finiteSample(g->mean(x, nan));
+        g->process(0.0f);
+        g->shape(nan);
+        for(float x = -5.0f; x <= 5.0f; x += 0.25f){
+          g->mean(nan, x);
+          g->mean(x, nan);
+        }
         float in[4] = {0.5f, nan, 0.25f, 0.5f}, out[4];
         g->process(in, out, 4);
-        for(int i = 1; i < 4; ++i)
-          finite = finite && finiteSample(out[i]);
+        g->reset();
+        for(int n = 0; n < 4; ++n)
+          finite = finite && finiteSample(g->process(0.25f * n));
       }
       CHECK(finite);
       AdaaWaveshaper::destroy(a);
       AdaaWaveshaper::destroy(b);
+    }
+    {
+      TEST("AdaaWaveshaper: hot input at extreme settings, finite and bounded");
+      // input up to +-1e6: the mean of the curve over a segment is within the curve's range, +-1 here, the table's
+      // for LUT (with float rounding)
+      const float steps[] = {-0.5f, 0.25f, 1.0f, -1.0f};
+      AdaaWaveshaper* tables[] = {AdaaWaveshaper::create(steps, 4, 1e30f), AdaaWaveshaper::create(steps, 4, 1e-30f),
+                                  AdaaWaveshaper::create(steps, 4, 0.0f), AdaaWaveshaper::create(steps, 4, -1e30f),
+                                  AdaaWaveshaper::create(tanhf, 4, 1e30f), AdaaWaveshaper::create(steps, 4, FLT_MAX)};
+      AdaaWaveshaper* all[] = {&tanhShaper, &clipShaper, lut, lutFn, tables[0], tables[1], tables[2], tables[3],
+                               tables[4], tables[5]};
+      float in[64], out[64];
+      for(AdaaWaveshaper* g : all){
+        for(int on = 0; on < 2; ++on){
+          g->setAntialiasing(on);
+          g->reset();
+          bool bounded = true;
+          for(int b = 0; b < 48000 / 4 / 64; ++b){
+            for(int i = 0; i < 64; ++i)
+              in[i] = (b & 8) ? (i & 1 ? 1e6f : -1e6f) : hotSample(b & 4 ? 1e6f : 1e3f);
+            if(b & 1){
+              g->process(in, out, 64);
+            }else{
+              for(int i = 0; i < 64; ++i)
+                out[i] = g->process(in[i]);
+            }
+            bounded = bounded && boundedSamples(out, 64, 1.0f + 1e-5f);
+          }
+          CHECK(bounded);
+        }
+        g->setAntialiasing(true);
+      }
+      for(AdaaWaveshaper* t : tables)
+        AdaaWaveshaper::destroy(t);
     }
     AdaaWaveshaper::destroy(lut);
     AdaaWaveshaper::destroy(lutFn);

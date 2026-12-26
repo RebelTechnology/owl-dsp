@@ -463,7 +463,7 @@ public:
             bool finite = true;
             double peak = 0;
             for(size_t i = 0; i < n; ++i){
-              finite = finite && fabs_below(y[i], FLT_MAX);
+              finite = finite && is_finite(y[i]);
               peak = max(peak, (double)fabsf(y[i]));
             }
             CHECK(finite);
@@ -516,7 +516,8 @@ public:
     }
 
     {
-      TEST("KarplusStrongString: a NaN setting, velocity or input sample, then valid ones: finite, and the string sounds");
+      // NaN in is the caller's error, but a NaN setting must not make a length, a count or a read point out of range
+      TEST("KarplusStrongString: a NaN setting, velocity or input sample: no hang; valid ones and reset(): it sounds");
       const float nan = notANumber();
       float in[64], y[64];
       enum { BRIGHTNESS, DIRECTION, VELOCITY, FREQUENCY, STRETCH, POSITION, LEVEL, DECAY, INPUT, CASES };
@@ -538,19 +539,24 @@ public:
         case INPUT: in[3] = nan; break;
         }
         s->pluck(k == VELOCITY ? nan : 1);
-        bool ok = true;
         for(int b = 0; b < 20; ++b){
           s->process(in, y, 64);
           in[3] = 0;
-          ok = ok && bounded(y, 64);
         }
+        // a read point from the settings: NaN too
+        s->readTap(s->getPeriod());
+        float bowed[64];
+        s->processBowed([](float v){ return 0.1f * v; }, nullptr, bowed, 64);
         s->setBrightness(0.5f);
         s->setPickDirection(0.3f);
         s->setFrequency(220);
         s->setDecayStretch(0.5f);
         s->setPickPosition(0.2f);
         s->setDecay(1);
+        s->setLevel(1);
+        s->reset();
         s->pluck(1);
+        bool ok = true;
         float pk = 0;
         for(int b = 0; b < 50; ++b){
           s->generate(y, 64);
@@ -1158,6 +1164,116 @@ public:
       KarplusStrongStringBank::destroy(bank);
     }
 
+    {
+      TEST("KarplusStrongString: hot input at extreme settings, finite and bounded");
+      const size_t len = 64, n = 2 * (size_t)SR;
+      float in[len], y[len];
+      bool ok = true;
+      float top = 0;
+      for(float f : {20.0f, 1000.0f, SR / 4, 1e30f}){
+        for(float stretch : {0.0f, 1.0f}){
+          KarplusStrongString* s = KarplusStrongString::create(SR, 20);
+          s->setFrequency(f);
+          s->setDecay(0); // the longest: rho = MAX_RHO
+          s->setDecayStretch(stretch);
+          s->setBrightness(1);
+          s->setPickPosition(0.5f);
+          s->setPickDirection(KarplusStrongString::MAX_PICK_DIRECTION);
+          s->pluck(1);
+          for(size_t i = 0; i < n; i += len){
+            for(size_t j = 0; j < len; ++j)
+              in[j] = i < n / 2 ? hotSample(1e6f) : 1e6f; // noise, then DC
+            s->process(in, y, len);
+            // the loop's gain is at most MAX_RHO, so its resonance at most 1 / (1 - MAX_RHO) = 1e6 times the input,
+            // times the excitation's and the DC blocker's gains of a few: under 1e13 for 1e6
+            ok = ok && bounded(y, len, 1e13f);
+            top = max(top, peakOf(y, len));
+          }
+          if(!ok)
+            debugMessage("hot: f, stretch", f, stretch);
+          KarplusStrongString::destroy(s);
+        }
+      }
+      CHECK(ok);
+      debugMessage("hot: log10 of the peak", log10f(top));
+      // each setter and the velocity at extreme finite values, the rest nominal, under full-scale noise
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f};
+      for(int which = 0; which < 8; ++which){
+        for(float v : extremes){
+          KarplusStrongString* s = KarplusStrongString::create(SR, 20);
+          s->setFrequency(220);
+          s->setDecay(1);
+          s->setPickPosition(0.2f);
+          switch(which){
+          case 0: s->setFrequency(v); break;
+          case 1: s->setDecay(v); break;
+          case 2: s->setDecayStretch(v); break;
+          case 3: s->setBrightness(v); break;
+          case 4: s->setPickPosition(v); break;
+          case 5: s->setPickDirection(v); break;
+          }
+          s->pluck(which == 7 ? v : 1);
+          if(which == 6)
+            s->setLevel(v); // after the pluck, which sets the level to its velocity
+          bool finite = true;
+          for(size_t i = 0; i < SR / 4; i += len){
+            for(size_t j = 0; j < len; ++j)
+              in[j] = hotSample(1);
+            s->process(in, y, len);
+            finite = finite && finiteSamples(y, len);
+          }
+          finite = finite && is_finite(s->readTap(v));
+          CHECK(finite);
+          if(!finite)
+            debugMessage("extreme setter: which, value", (float)which, v);
+          KarplusStrongString::destroy(s);
+        }
+      }
+    }
+    {
+      TEST("KarplusStrongStringBank: hot input at extreme settings, finite and bounded");
+      const size_t len = 64, n = 2 * (size_t)SR;
+      float in[len], y[len];
+      KarplusStrongStringBank* bank = KarplusStrongStringBank::create(SR, 4, 20, 64);
+      const float freqs[] = {20, 440, 3000, SR / 4};
+      for(size_t k = 0; k < 4; ++k){
+        KarplusStrongString* s = bank->getString(k);
+        s->setFrequency(freqs[k]);
+        s->setDecay(0);
+        s->setBrightness(1);
+        s->setPickPosition(0.5f);
+      }
+      bool ok = true;
+      for(size_t i = 0; i < n; i += len){
+        for(size_t j = 0; j < len; ++j)
+          in[j] = hotSample(1e6f);
+        bank->process(in, y, len);
+        // four strings, each under 1e13 as above
+        ok = ok && bounded(y, len, 4e13f);
+      }
+      CHECK(ok);
+      // the coupling and the output gain at extreme finite values, strings of a 1 s T60, full-scale noise
+      for(int which = 0; which < 2; ++which){
+        for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+          for(size_t k = 0; k < 4; ++k)
+            bank->getString(k)->setDecay(1);
+          bank->setCoupling(which == 0 ? v : 1);
+          bank->setOutputGain(which == 1 ? v : 1);
+          bank->reset();
+          bool finite = true;
+          for(size_t i = 0; i < SR / 4; i += len){
+            for(size_t j = 0; j < len; ++j)
+              in[j] = hotSample(1);
+            bank->process(in, y, len);
+            finite = finite && finiteSamples(y, len);
+          }
+          CHECK(finite);
+          if(!finite)
+            debugMessage("bank extreme: which, value", (float)which, v);
+        }
+      }
+      KarplusStrongStringBank::destroy(bank);
+    }
     {
       // last: a regression here hangs
       TEST("KarplusStrongStringBank: a maxBlock of 0 is taken as 1");

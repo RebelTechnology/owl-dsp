@@ -1,7 +1,6 @@
 #ifndef __AdditiveBank_h__
 #define __AdditiveBank_h__
 
-#include <float.h>
 #include <stdint.h>
 #include "owlmath.h"
 #include "FloatArray.h"
@@ -232,7 +231,8 @@ public:
   void trigger();
   /** Envelope time per second of output (>= 0; 1 plays the analysis as is) */
   void setEnvelopeRate(float r){
-    rate = fabs_below(r, FLT_MAX) && r > 0.0f ? std::min(r, MAX_ENVELOPE_RATE) : 0.0f; // NaN and inf to 0
+    // it becomes a count of samples: NaN and inf to 0
+    rate = is_finite(r) && r > 0.0f ? std::min(r, MAX_ENVELOPE_RATE) : 0.0f;
   }
   float getEnvelopeRate() const {
     return rate;

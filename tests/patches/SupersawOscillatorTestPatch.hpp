@@ -63,6 +63,7 @@ public:
     testVirusSubSpectrum();
     testModeChange();
     testVirusExtremes();
+    testHotInput();
   }
 
   void testDetuneCurve(){
@@ -813,5 +814,45 @@ public:
       finite = finite && finiteSample(buf[i]);
     CHECK(finite);
     SupersawOscillator::destroy(saw);
+  }
+
+  // every setter at its extremes and past them, a block at a time, with FM up to +-1e30 (it scales each saw's
+  // increment, which is held to +-fs/2), in both modes, high-passed or not, block and per-sample: each saw swings
+  // +-1 and its corrections' overshoot, the voice gains sum to under 3, and the high-pass, its cutoff jumping
+  // between 1e-5 and 0.49 fs (tan(0.49 pi) = 32), overshoots a few times: within 32
+  void testHotInput(){
+    TEST("SupersawOscillator: hot input at extreme settings, finite and bounded");
+    const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 24000, -24000, 3000};
+    float y[BLOCK];
+    bool ok = true;
+    float peak = 0;
+    for(int m = 0; m < 4; ++m){
+      SupersawOscillator* saw = SupersawOscillator::create(SR, BLOCK, 1);
+      saw->setMode(m & 1 ? SupersawOscillator::VIRUS : SupersawOscillator::JP);
+      saw->setHighPass(m & 2);
+      for(int b = 0; b < 750; ++b){
+        saw->setFrequency(extremes[b % 7]);
+        saw->setDetune(extremes[(b / 7) % 7]);
+        saw->setMix(extremes[(b / 3) % 7]);
+        saw->setDensity(extremes[(b / 5) % 7]);
+        saw->setSubLevel(extremes[(b / 2) % 7]);
+        saw->setDrift(extremes[(b / 13) % 7], extremes[(b / 17) % 7]);
+        if(b % 11 == 0)
+          saw->setPhase(extremes[(b / 11) % 7]);
+        if(b % 4 == 3){
+          float level = b % 3 == 0 ? 0 : b % 3 == 1 ? 1e6f : 1e30f;
+          for(size_t i = 0; i < BLOCK; ++i)
+            y[i] = saw->generate(hotSample(level));
+        }else{
+          saw->generate(FloatArray(y, BLOCK));
+        }
+        ok = ok && boundedSamples(y, BLOCK, 32);
+        for(size_t i = 0; i < BLOCK; ++i)
+          peak = max(peak, fabsf(y[i]));
+      }
+      SupersawOscillator::destroy(saw);
+    }
+    debugMessage("hot input: peak", peak);
+    CHECK(ok);
   }
 };

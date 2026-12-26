@@ -420,6 +420,58 @@ public:
     }
   }
 
+  // Mixer<N> of each type and TVMatrix<N> at extreme settings, on frames up to 1e6: orthogonal, so a frame keeps its
+  // norm and no output exceeds sqrt(N) 1e6; extreme phases, rates, spreads and depths keep it so
+  template<size_t N>
+  void testHot(){
+    const float bound = 1.001f * sqrtf((float)N) * 1e6f;
+    const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 3, -3};
+    float x[N], y[N];
+    bool ok = true;
+    for(MixerType type : TYPES){
+      Mixer<N> mix(type);
+      float phases[N];
+      for(size_t e = 0; e < sizeof(extremes) / sizeof(extremes[0]); ++e){
+        for(size_t k = 0; k < N; ++k)
+          phases[k] = extremes[(e + k) % 6];
+        mix.setCirculantPhases(phases);
+        for(int n = 0; n < 2000; ++n){
+          for(size_t i = 0; i < N; ++i)
+            x[i] = hotSample(1e6f);
+          mix.process(x, y);
+          ok = ok && boundedSamples(y, N, bound);
+        }
+      }
+    }
+    if constexpr(N >= 2){
+      TVMatrix<N> tv(SR, MIXER_CIRCULANT);
+      for(float rate : extremes)
+        for(float spread : extremes)
+          for(float depth : extremes){
+            tv.setRate(rate);
+            tv.setSpread(spread);
+            tv.setDepth(depth);
+            for(int n = 0; n < 200; ++n){
+              for(size_t i = 0; i < N; ++i)
+                x[i] = hotSample(1e6f);
+              tv.process(x, y);
+              ok = ok && boundedSamples(y, N, bound);
+            }
+          }
+      // 3 s at the fastest legal-looking rate, the deepest rotation
+      tv.setRate(1e30f);
+      tv.setSpread(1);
+      tv.setDepth(M_PI);
+      for(int n = 0; n < 144000; ++n){
+        for(size_t i = 0; i < N; ++i)
+          x[i] = hotSample(1e6f);
+        tv.process(x, y);
+        ok = ok && boundedSamples(y, N, bound);
+      }
+    }
+    CHECK(ok);
+  }
+
   MixerTestPatch(){
     {
       TEST("Mixer dense matrix");
@@ -646,6 +698,12 @@ public:
       tv.reset();
       CHECK_EQUAL(tv.getAngle(0), 0.0f);
       CHECK_EQUAL(tv.getAngle(1), 0.0f);
+    }
+    {
+      TEST("Mixer: hot input at extreme settings, finite and bounded");
+      testHot<1>();
+      testHot<4>();
+      testHot<16>();
     }
   }
 };

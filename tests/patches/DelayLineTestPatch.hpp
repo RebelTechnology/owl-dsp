@@ -373,5 +373,42 @@ public:
       checkRampPerSample<LINEAR_INTERPOLATION>(15, 14, 1e-4);
       checkRampPerSample<HERMITE_INTERPOLATION>(15, 13, 1e-4);
     }
+    {
+      TEST("DelayLine: hot input at extreme settings, finite and bounded");
+      // DelayTime::held() of a float past MAX_SAMPLES stays within the int
+      CHECK_EQUAL(DelayTime::held(1e30f).samples, (int32_t)DelayTime::MAX_SAMPLES);
+      CHECK_EQUAL(DelayTime::held(-1e30f).samples, -(int32_t)DelayTime::MAX_SAMPLES);
+      // +-1e6 in: a read is a sum of at most four samples whose weights sum to at most 1.25 in magnitude, and
+      // Thiran's allpass (|w| <= 1/3) gains at most 2, so within 1e7
+      DelayLine<LINEAR_INTERPOLATION>* l = DelayLine<LINEAR_INTERPOLATION>::create(4096);
+      DelayLine<HERMITE_INTERPOLATION>* h = DelayLine<HERMITE_INTERPOLATION>::create(4096);
+      DelayLine<LAGRANGE3_INTERPOLATION>* g = DelayLine<LAGRANGE3_INTERPOLATION>::create(4096);
+      DelayLine<THIRAN_INTERPOLATION>* t = DelayLine<THIRAN_INTERPOLATION>::create(4096);
+      const float delays[] = {0, 1e-30f, 0.5f, 1.5f, 4000, 1e6f, 1e30f, -1e30f, -1};
+      const float fractions[] = {0, 1e-30f, 0.5f, 4000, -1e6f};
+      float in[64], out[64];
+      bool ok = true;
+      for(int b = 0; b < 1500; ++b){ // 2 s
+        for(int i = 0; i < 64; ++i)
+          in[i] = hotSample(1e6f);
+        DelayTime d0 = DelayTime::held(delays[b % 9]), d1 = DelayTime::held(delays[(7 * b + 3) % 9]);
+        l->process(in, out, 64, d0, d1);
+        ok = ok && boundedSamples(out, 64, 1e7f);
+        h->process(in, out, 64, d0, d1);
+        ok = ok && boundedSamples(out, 64, 1e7f);
+        g->process(in, out, 64, d1);
+        ok = ok && boundedSamples(out, 64, 1e7f);
+        t->process(in, out, 64, d0, d1);
+        ok = ok && boundedSamples(out, 64, 1e7f);
+        float y[3] = {h->read(DelayTime(3, fractions[b % 5])), t->read(DelayTime(100, fractions[(b + 3) % 5])),
+                      l->read(DelayTime::held(delays[(b + 2) % 9]))};
+        ok = ok && boundedSamples(y, 3, 1e7f);
+      }
+      CHECK(ok);
+      DelayLine<LINEAR_INTERPOLATION>::destroy(l);
+      DelayLine<HERMITE_INTERPOLATION>::destroy(h);
+      DelayLine<LAGRANGE3_INTERPOLATION>::destroy(g);
+      DelayLine<THIRAN_INTERPOLATION>::destroy(t);
+    }
   }
 };

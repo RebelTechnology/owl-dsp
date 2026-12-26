@@ -44,6 +44,8 @@ public:
   static constexpr float MAX_BPM = 1000;
   /** How far between external pulses the position may run */
   static constexpr float FRAC_MAX = 0.999f;
+  /** The longest clock timeout, in seconds */
+  static constexpr float MAX_CLOCK_TIMEOUT = 3600;
 
   /** Step curves over the step's phase x, 0 to 1 */
   enum Curve {
@@ -259,9 +261,9 @@ public:
   int getClockPpqn() const {
     return ppqn;
   }
-  /** Seconds without an external pulse before the internal clock takes over */
+  /** Seconds without an external pulse before the internal clock takes over, 0.01 to MAX_CLOCK_TIMEOUT */
   void setClockTimeout(float seconds){
-    timeout = (uint32_t)(std::max(seconds, 0.01f) * sr);
+    timeout = (uint32_t)(std::clamp(seconds, 0.01f, MAX_CLOCK_TIMEOUT) * sr);
   }
   bool isExternal() const {
     return external;

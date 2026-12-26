@@ -64,5 +64,21 @@ public:
       CHECK(!fabs_below(nan, 3.4e38f));
       CHECK(!fabs_below(-nan, 3.4e38f));
     }
+    {
+      TEST("is_finite");
+      volatile float zero = 0; // not folded under -ffast-math
+      const float nan = zero / zero, inf = 1 / zero;
+      CHECK(is_finite(0));
+      CHECK(is_finite(-0.0f));
+      CHECK(is_finite(1e-40f)); // denormal
+      CHECK(is_finite(-1e-40f));
+      CHECK(is_finite(1));
+      CHECK(is_finite(FLT_MAX));
+      CHECK(is_finite(-FLT_MAX));
+      CHECK(!is_finite(inf));
+      CHECK(!is_finite(-inf));
+      CHECK(!is_finite(nan));
+      CHECK(!is_finite(-nan));
+    }
   }
 };

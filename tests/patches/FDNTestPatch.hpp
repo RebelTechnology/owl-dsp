@@ -970,6 +970,57 @@ public:
     F::destroy(c);
   }
 
+  void testHot(){
+    TEST("FDN: hot input at extreme settings, finite and bounded");
+    float t60[3][BANDS];
+    for(size_t k = 0; k < BANDS; ++k){
+      t60[0][k] = infinity(); // frozen
+      t60[1][k] = k % 2 ? 1e-3f : infinity(); // the shortest beside frozen
+      t60[2][k] = 1e30f;
+    }
+    bool ok = true;
+    for(int c = 0; c < 3; ++c){
+      FDN<8>* f = FDN<8>::create(SR, t60[c]);
+      ok = ok && hotRun(f, HOT_LEVEL, 0.5f, 0.5f, HOT_LIMIT);
+      FDN<8>::destroy(f);
+    }
+    // the shortest and the longest lines, frozen
+    FDN<4>* f = FDN<4>::create(SR, t60[0], 8192);
+    int d[4];
+    for(int i = 0; i < 4; ++i)
+      d[i] = 1;
+    f->setDelays(d);
+    ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+    for(int i = 0; i < 4; ++i)
+      d[i] = INT32_MAX;
+    f->setDelays(d);
+    ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+    FDN<4>::destroy(f);
+    CHECK(ok);
+
+    TEST("FDN: extreme finite parameters, finite output");
+    // one setter at a time, on a fresh FDN (gains of 1e30 in and out together would pass float's range)
+    ok = true;
+    for(float v : EXTREMES){
+      for(int setter = 0; setter < 5 && ok; ++setter){
+        FDN<4>* f = FDN<4>::create(SR);
+        float g[4] = {v, v, v, v};
+        switch(setter){
+        case 0: f->setT60(v); break;
+        case 1: f->setDecayScale(v); break;
+        case 2: f->setCrossover(v); break;
+        case 3: f->setInputGains(g); break;
+        default: f->setOutputGains(g, g); break;
+        }
+        ok = finiteRun(f, 1, 0.1f, 0.1f);
+        if(!ok)
+          debugMessage("FDN extreme parameter, setter", v, (float)setter);
+        FDN<4>::destroy(f);
+      }
+    }
+    CHECK(ok);
+  }
+
   FDNTestPatch(){
     {
       TEST("a band far shorter than the rest: the default FDN still sounds, finite");
@@ -1157,5 +1208,6 @@ public:
       CHECK(late < early);
       FDN<8>::destroy(f);
     }
+    testHot();
   }
 };

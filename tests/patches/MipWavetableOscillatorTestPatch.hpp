@@ -730,6 +730,40 @@ public:
       MipWavetableOscillator::destroy(osc);
     }
 
+    {
+      // every setter at its extremes and past them, a block at a time, with FM up to +-1e30 (it scales the
+      // increment, which is held to +-fs/2), block and per-sample: the frames swing +-1, and the
+      // interpolated, crossfaded reads stay within them
+      TEST("MipWavetableOscillator: hot input at extreme settings, finite and bounded");
+      MipWavetableOscillator* osc = MipWavetableOscillator::create(SR, 4, 2048);
+      for(size_t f = 0; f < 4; ++f){
+        for(size_t i = 0; i < 2048; ++i)
+          src[i] = f == 0 ? 2.0f * i / 2048 - 1 : (i < 1024) == (f & 1) ? 1 : -1;
+        osc->setFrame(f, src, 2048);
+      }
+      osc->setFrameCount(4);
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f, 24000, -24000, 3000};
+      float fm[BLOCK], y[BLOCK];
+      bool ok = true;
+      for(int b = 0; b < 3000; ++b){
+        osc->setFrequency(extremes[b % 7]);
+        osc->setPosition(extremes[(b / 7) % 7]);
+        if(b % 11 == 0)
+          osc->setPhase(extremes[(b / 11) % 7]);
+        float level = b % 3 == 0 ? 0 : b % 3 == 1 ? 1e6f : 1e30f;
+        for(size_t i = 0; i < BLOCK; ++i)
+          fm[i] = hotSample(level);
+        if(b % 4 == 3)
+          for(size_t i = 0; i < BLOCK; ++i)
+            y[i] = osc->generate(fm[i]);
+        else
+          osc->generate(FloatArray(y, BLOCK), FloatArray(fm, BLOCK));
+        ok = ok && boundedSamples(y, BLOCK, 1.5f);
+      }
+      CHECK(ok);
+      MipWavetableOscillator::destroy(osc);
+    }
+
     delete[] buf;
     delete[] re;
     delete[] im;

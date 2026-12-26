@@ -401,11 +401,6 @@ public:
           z.setDrive(d);
           z.reset();
           CHECK(z.getDrive() <= TransistorLadderFilter::MAX_DRIVE);
-          if(d == 30.0f){
-            z.setDrive(notANumber()); // NaN to MAX_DRIVE
-            CHECK_EQUAL(z.getDrive(), TransistorLadderFilter::MAX_DRIVE);
-            z.setDrive(d);
-          }
           RandomSource rng(7);
           float in[64], out[64];
           bool finite = true;
@@ -423,39 +418,6 @@ public:
           debugMessage("extreme drive, mode, drive, tail peak", (float)m, d, tail);
           CHECK(finite);
           CHECK(tail < 10.0f);
-        }
-      }
-    }
-    {
-      TEST("a NaN or inf input sample: a dropout, then the filter sounds");
-      for(int m = 0; m < MODES; ++m){
-        for(int block = 0; block < 2; ++block){
-          for(float bad : {notANumber(), infinity()}){
-            TransistorLadderFilter z(SR);
-            setUp(z, m);
-            z.setCutoff(2000);
-            z.setResonance(0.5f);
-            float in[64], out[64];
-            bool finite = true;
-            float peak = 0;
-            for(int b = 0; b < 8; ++b){
-              for(int i = 0; i < 64; ++i)
-                in[i] = b == 1 && i == 10 ? bad : 0.5f * sinf((b * 64 + i) * 0.2f);
-              if(block){
-                z.process(in, out, 64);
-              }else{
-                for(int i = 0; i < 64; ++i)
-                  out[i] = z.process(in[i]);
-              }
-              for(int i = 0; i < 64; ++i){
-                finite = finite && finiteSample(out[i]);
-                if(b == 7)
-                  peak = max(peak, fabsf(out[i]));
-              }
-            }
-            CHECK(finite);
-            CHECK(peak > 0.01f);
-          }
         }
       }
     }
@@ -498,6 +460,89 @@ public:
           over = aliasRatio(z);
           debugMessage("HQ alias dB, 2x held", (float)over);
           CHECK(over < base - 10);
+        }
+      }
+    }
+    {
+      TEST("TransistorLadderFilter: hot input at extreme settings, finite and bounded");
+      // STANDARD saturates its input: any finite input, the output within 1.7 / drive (the stages' overshoot at
+      // 0.45 fs) and 1e3 at the lowest drive. HQ holds |drive x| up to 100, its output within 1e3 times the input,
+      // with no dropout; past that its guard keeps it finite, below STATE_LIMIT.
+      const float cutoffs[] = {TransistorLadderFilter::MIN_CUTOFF, SR};
+      const float drives[] = {0.01f, TransistorLadderFilter::MAX_DRIVE};
+      for(int m = 0; m < MODES; ++m){
+        for(int c = 0; c < 2; ++c){
+          for(float d : drives){
+            for(float comp : {0.0f, 1.0f}){
+              float levels[2] = {isHq(m) ? 100.0f / d : 1e30f, isHq(m) ? 1e6f : 1e6f};
+              for(int l = 0; l < 2; ++l){
+                TransistorLadderFilter z(SR);
+                setUp(z, m);
+                z.setCutoff(cutoffs[c]);
+                z.setResonance(TransistorLadderFilter::MAX_RESONANCE);
+                z.setCompensation(comp);
+                z.setDrive(d);
+                z.reset();
+                RandomSource rng(3);
+                float in[64], out[64];
+                bool bounded = true, dropout = false;
+                // the longest run at the most extreme setting
+                int blocks = c == 1 && d == drives[1] && comp == 1.0f ? 2 * (int)SR / 64 : (int)SR / 4 / 64;
+                float limit = !isHq(m) ? 1e3f : l == 0 ? 1e3f * levels[0] : 2 * TransistorLadderFilter::STATE_LIMIT;
+                for(int b = 0; b < blocks; ++b){
+                  // noise, then a full-scale square at 375 Hz
+                  for(int i = 0; i < 64; ++i)
+                    in[i] = (b & 8) ? (i & 32 ? levels[l] : -levels[l]) : rng.nextBipolar() * levels[l];
+                  z.process(in, out, 64);
+                  bounded = bounded && boundedSamples(out, 64, limit);
+                  bool silent = true;
+                  for(int i = 0; i < 64; ++i)
+                    silent = silent && out[i] == 0.0f;
+                  dropout = dropout || (b > 0 && silent);
+                }
+                CHECK(bounded);
+                if(isHq(m) && l == 0){
+                  CHECK(!dropout);
+                }
+              }
+            }
+          }
+        }
+      }
+      // extreme finite settings, one at a time, then process(float) and a cutoff per sample
+      const float extremes[] = {1e30f, -1e30f, 0.0f, 1e-30f};
+      for(int m = 0; m < MODES; ++m){
+        for(int which = 0; which < 4; ++which){
+          for(float v : extremes){
+            TransistorLadderFilter z(SR);
+            setUp(z, m);
+            z.setResonance(1.2f);
+            switch(which){
+            case 0: z.setCutoff(v); break;
+            case 1: z.setResonance(v); break;
+            case 2: z.setDrive(v); break;
+            default: z.setCompensation(v); break;
+            }
+            RandomSource rng(5);
+            float in[64], out[64], hz[64];
+            bool finite = true;
+            for(int b = 0; b < 40; ++b){
+              for(int i = 0; i < 64; ++i){
+                in[i] = rng.nextBipolar();
+                hz[i] = extremes[(b + i) & 3];
+              }
+              if(b < 20){
+                z.process(in, out, 64);
+              }else if(b < 30){
+                for(int i = 0; i < 64; ++i)
+                  out[i] = z.process(in[i]);
+              }else{
+                z.process(in, out, hz, 64);
+              }
+              finite = finite && boundedSamples(out, 64, 2 * TransistorLadderFilter::STATE_LIMIT);
+            }
+            CHECK(finite);
+          }
         }
       }
     }

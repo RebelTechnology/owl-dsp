@@ -225,18 +225,47 @@ public:
         finite = finite && finiteSample(y) && y > 0.0f && y <= 1.0f;
       }
       CHECK(finite);
-      // a NaN sidechain sample flushes, it does not hold the gain at NaN
-      SidechainDucker q(SR);
-      q.gain(notANumber());
-      CHECK(finiteSample(q.getEnvelope()) && finiteSample(q.getGain()));
-      for(int n = 0; n < 60 * SR; ++n)
-        q.gain(0.0f);
-      CHECK_EQUAL(q.getGain(), 1.0f);
-      CHECK_EQUAL(q.process(0.0f, 0.5f), 0.5f);
       SidechainDucker* p = SidechainDucker::create(SR);
       CHECK_EQUAL(p->getSampleRate(), SR);
       CHECK_EQUAL(p->getDepth(), SidechainDucker::DEFAULT_DEPTH);
       SidechainDucker::destroy(p);
+    }
+    {
+      TEST("SidechainDucker: hot input at extreme settings, finite and bounded");
+      // the gain is within [0, 1] for any finite sidechain, so the output is within the wet signal's level: +-1e6
+      RandomSource rng(23);
+      float sc[64], wet[64], out[64], right[64];
+      for(int which = 0; which < 6; ++which){
+        for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+          SidechainDucker d(SR);
+          switch(which){
+          case 0: d.setThreshold(v); break;
+          case 1: d.setThreshold(0.1f, v); break;
+          case 2: d.setThreshold(v, v); break;
+          case 3: d.setDepth(v); break;
+          case 4: d.setAttack(v); break;
+          default: d.setRelease(v); break;
+          }
+          // the longest run at one setting
+          int blocks = which == 3 && v == 1e30f ? 2 * (int)SR / 64 : (int)SR / 20 / 64;
+          bool bounded = true;
+          for(int b = 0; b < blocks; ++b){
+            for(int i = 0; i < 64; ++i){
+              sc[i] = rng.nextBipolar() * (b & 4 ? 1e30f : b & 2 ? 1e-30f : 1.0f);
+              wet[i] = right[i] = rng.nextBipolar() * 1e6f;
+            }
+            if(b & 1){
+              d.process(sc, wet, out, 64);
+            }else{
+              d.process(sc, sc, wet, right, 64);
+              memcpy(out, wet, sizeof(out));
+            }
+            bounded = bounded && boundedSamples(out, 64, 1e6f) && boundedSamples(right, 64, 1e6f);
+          }
+          CHECK(bounded);
+          CHECK(finiteSample(d.getGain()) && d.getGain() >= 0.0f && d.getGain() <= 1.0f);
+        }
+      }
     }
   }
 };

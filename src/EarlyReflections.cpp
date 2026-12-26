@@ -95,10 +95,12 @@ void EarlyReflections::deriveOutput(Table* t, size_t c){
   uint32_t active = 0;
   const float scale = size * sr;
   for(size_t m = 0; m < patternCount[c]; ++m){
-    float pos = tc[m] * scale + 0.5f;
-    if(!(pos < (float)maxOffset + 1.0f))
+    // the offset in range before it becomes an index, NaN too (fabs_below(): under -ffast-math a float compare can
+    // let NaN through, and the max can return it or 0)
+    float pos = std::max(tc[m] * scale + 0.5f, 0.0f);
+    if(!fabs_below(pos, (float)maxOffset + 1.0f))
       break;
-    uint32_t off = (uint32_t)std::max(pos, 0.0f);
+    uint32_t off = (uint32_t)pos;
     // a tap of the same group on this sample, among those already there
     size_t j = n;
     while(j > 0 && k[j - 1] == off && q[j - 1] != gc[m])
@@ -379,7 +381,7 @@ void EarlyReflections::scatter(size_t count, float length, Shape shape, float t6
   scatterCount = count;
   scatterLength = length;
   scatterCell = count ? length / count : 0;
-  scatterRate = shape != GATE && t60 > 0 && std::isfinite(t60) ? -6.907755279f / t60 : 0.0f; // ln(10^-3)
+  scatterRate = shape != GATE && t60 > 0 && is_finite(t60) ? -6.907755279f / t60 : 0.0f; // ln(10^-3)
   scatterShape = shape;
   scatterSeed = seed;
   scatterNext = 0;

@@ -53,10 +53,48 @@ public:
     FDN<8, ShelfT60Filter>::destroy(s);
   }
 
+  void testHot(){
+    TEST("FDNToneCorrector: hot input at extreme settings, finite and bounded");
+    // the most correction: bands of 1 ms beside frozen ones, every attenuation filter
+    float t60[BANDS];
+    for(size_t k = 0; k < BANDS; ++k)
+      t60[k] = k < BANDS / 2 ? 1e-3f : infinity();
+    bool ok = true;
+    {
+      FDN<8>* f = FDN<8>::create(SR, t60);
+      ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+      FDN<8>::destroy(f);
+    }
+    {
+      FDN<8, ShelfT60Filter>* f = FDN<8, ShelfT60Filter>::create(SR, t60);
+      ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+      FDN<8, ShelfT60Filter>::destroy(f);
+    }
+    {
+      FDN<8, ThreeBandT60Filter>* f = FDN<8, ThreeBandT60Filter>::create(SR, t60);
+      ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+      FDN<8, ThreeBandT60Filter>::destroy(f);
+    }
+    CHECK(ok);
+
+    TEST("FDNToneCorrector: extreme finite parameters, finite output");
+    ok = true;
+    for(float v : EXTREMES){
+      ok = ok && is_finite(FDNToneCorrector::lineEnergy(v, 1000, SR)) &&
+        is_finite(FDNToneCorrector::lineEnergy(2, v, SR));
+      float e[BANDS], t[BANDS];
+      for(size_t k = 0; k < BANDS; ++k)
+        e[k] = k % 2 && v != 0 ? fabsf(v) : 1.0f; // an energy is positive
+      ok = ok && is_finite(FDNToneCorrector::design(e, 5, t));
+    }
+    CHECK(ok);
+  }
+
   FDNToneCorrectorTestPatch(){
     {
       TEST("tone corrector");
       testCorrector();
     }
+    testHot();
   }
 };

@@ -1,10 +1,9 @@
 #include "ModalResonatorBank.h"
 #include <string.h>
-#include <float.h>
 
 void ModalResonatorBank::design(size_t i){
   const ModalMode& m = modes[i];
-  float f = fabs_below(m.frequency, FLT_MAX) ? std::clamp(m.frequency, 0.0f, MAX_FREQUENCY * sr) : 0.0f;
+  float f = std::clamp(m.frequency, 0.0f, MAX_FREQUENCY * sr);
   float half = (float)M_PI * f / sr;
   // d = 1 - r to full precision (below 0.01, its series to a^3: within
   // 5e-8 of d); float(r)'s own 1 - r is exact (r in [1/2, 1]). The
@@ -133,7 +132,7 @@ float ModalResonatorBank::shape(int m, int n, float x, float y){
 // returns true
 template<typename Visit>
 void ModalResonatorBank::plateRows(float lx, float ly, float qlo, float qhi, Visit visit){
-  for(int m = 1; ; ++m){
+  for(int m = 1; m <= (int)MAX_ORDER; ++m){
     float qm = (m / lx) * (m / lx);
     if(qm > qhi)
       break;
@@ -206,13 +205,16 @@ size_t ModalResonatorBank::setPlate(const PlateModel& p, size_t maxModes){
   float qhi = std::min(p.maxFrequency, MAX_FREQUENCY * sr) / a;
   // a degenerate plate (a side, thickness, density or modulus not positive
   // and finite, a Poisson's ratio of 1 or more, a bound not a number) has
-  // no modes; orders up to MAX_ORDER keep the search bounded
+  // no modes; orders up to MAX_ORDER keep the search bounded, and qlo above
+  // the orders' range (where n's lower bound would not fit an int) has none
   const float side = std::max(lx, ly);
-  if(!(fabs_below(a, FLT_MAX) && a > 0 && fabs_below(lx, FLT_MAX) && fabs_below(ly, FLT_MAX) && lx > 0 && ly > 0 &&
-       fabs_below(qlo, FLT_MAX) && fabs_below(qhi, FLT_MAX)))
+  if(!(is_finite(a) && a > 0 && is_finite(lx) && is_finite(ly) && lx > 0 && ly > 0 && is_finite(qlo) &&
+       is_finite(qhi)))
     qlo = 1, qhi = -1;
   else
     qhi = std::min(qhi, (MAX_ORDER / side) * (MAX_ORDER / side));
+  if(!(qlo <= qhi))
+    qlo = 1, qhi = -1;
   if(plateModes(lx, ly, qlo, qhi) > maxModes){
     // the largest qhi that keeps maxModes or fewer
     float lo = qlo, hi = qhi;
@@ -309,22 +311,6 @@ void ModalResonatorBank::run(const float* in, float* left, float* right, size_t 
     memcpy(left + pos, L, k * sizeof(float));
     if(stereo)
       memcpy(right + pos, R, k * sizeof(float));
-  }
-  // a mode past STATE_LIMIT or not a number (after a NaN or inf input or
-  // setting) is cleared and the block silenced: a dropout, not a bank
-  // stuck at NaN
-  bool bad = false;
-  for(size_t i = 0; i < n; ++i){
-    Resonator& q = res[i];
-    if(!(fabs_below(q.x, STATE_LIMIT) && fabs_below(q.y, STATE_LIMIT))){
-      q.x = q.y = 0;
-      bad = true;
-    }
-  }
-  if(bad){
-    memset(left, 0, len * sizeof(float));
-    if(stereo)
-      memset(right, 0, len * sizeof(float));
   }
   if(ramp && len){
     for(size_t i = 0; i < n; ++i){

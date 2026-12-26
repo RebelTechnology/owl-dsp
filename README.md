@@ -35,7 +35,8 @@ leaves out one of the functions fails to link: there are no defaults.
 
 ## Layout
 
-- `src/`: the library.
+- `src/`: the library. [docs/USING.md](docs/USING.md) says how to use its blocks and what they guarantee;
+  [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) how to change it.
 - `tests/patches/`: the unit tests, one test patch each, which run their checks when constructed. They also build in
   OwlProgram, on its `Patch`-based harness, so they run there too and on an OWL device.
 - `tests/host/`: the harness for `make test`: the `TestPatch` base and a `main` with the host functions.

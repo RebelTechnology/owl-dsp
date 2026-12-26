@@ -160,6 +160,40 @@ public:
     Net::destroy(f);
   }
 
+  void testHot(){
+    TEST("FDNCoupling: hot input at extreme settings, finite and bounded");
+    // one group frozen, the other at the shortest T60, coupled at every angle
+    bool ok = true;
+    for(float angle : {0.0f, 0.25f * (float)M_PI, 0.5f * (float)M_PI, 1e30f}){
+      GroupedFDN<8, 2>* f = GroupedFDN<8, 2>::create(SR);
+      f->setGroupT60(0, infinity());
+      f->setGroupT60(1, 1e-3f);
+      f->setCoupling(angle);
+      ok = ok && hotRun(f, HOT_LEVEL, 0.25f, 0.25f, HOT_LIMIT);
+      GroupedFDN<8, 2>::destroy(f);
+    }
+    CHECK(ok);
+
+    TEST("FDNCoupling: extreme finite parameters, finite output");
+    ok = true;
+    for(float v : EXTREMES){
+      for(int setter = 0; setter < 4 && ok; ++setter){
+        GroupedFDN<8, 2>* f = GroupedFDN<8, 2>::create(SR);
+        switch(setter){
+        case 0: f->setCoupling(v); break;
+        case 1: f->setGroupT60(1, v); break;
+        case 2: f->setGroupInputGain(1, v); break;
+        default: f->setGroupOutputGain(1, v); break;
+        }
+        ok = finiteRun(f, 1, 0.1f, 0.1f);
+        if(!ok)
+          debugMessage("GroupedFDN extreme parameter, setter", v, (float)setter);
+        GroupedFDN<8, 2>::destroy(f);
+      }
+    }
+    CHECK(ok);
+  }
+
   FDNCouplingTestPatch(){
     {
       TEST("grouped: coupling matrix");
@@ -181,5 +215,6 @@ public:
       TEST("grouped: two-slope decay");
       testTwoSlopes();
     }
+    testHot();
   }
 };

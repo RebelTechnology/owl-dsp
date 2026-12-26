@@ -162,8 +162,6 @@ public:
   static constexpr float CLOSED_JET_OUTPUT = 0.13f;
   /** Hz: the jet's mean flow follows the pressure through a one-pole */
   static constexpr float MEAN_CUTOFF = 20;
-  /** A process() that leaves the loop's state above this, or NaN, resets the bore */
-  static constexpr float STATE_LIMIT = 1e9f;
 
 private:
   static constexpr size_t CHUNK = 32;
@@ -197,17 +195,13 @@ private:
   float jetIn[CHUNK];
   float jetOut[CHUNK];
 
-  /** x held to [lo, hi]; NaN or inf: lo (a float compare can't test for NaN under -ffast-math) */
-  static float hold(float x, float lo, float hi){
-    return fabs_below(x, 1e30f) ? std::clamp(x, lo, hi) : lo;
-  }
-
   /**
-   * A block that leaves the loop's state above STATE_LIMIT, or NaN (a NaN or
-   * inf pressure or noise sample), would hold it there for good: it resets
-   * the bore instead and the block is silent
+   * x, a count of samples, truncated to [lo, hi]; NaN lo (fabs_below(): under -ffast-math a float compare can let
+   * NaN through), so that a NaN setting never makes a length
    */
-  void guard(float* out, size_t len);
+  static int32_t samples(float x, int32_t lo, int32_t hi){
+    return fabs_below(x, (float)hi) ? std::max((int32_t)x, lo) : x > 0 ? hi : lo;
+  }
 
   static float phaseDelayOnePole(float b, float w);
   static float magnitudeOnePole(float b, float w);
@@ -265,7 +259,7 @@ public:
 
   /** Hz; held to [fs / line length, fs / 8] and the loss filter's delay */
   void setFrequency(float f){
-    frequency = hold(f, 1.0f, 1e9f);
+    frequency = std::clamp(f, 1.0f, 1e9f);
     stale = true;
   }
 
@@ -288,7 +282,7 @@ public:
 
   /** The reflection g at the bell, a round trip's loss, in [0, 0.999] */
   void setReflection(float g){
-    reflection = hold(g, 0.0f, MAX_REFLECTION);
+    reflection = std::clamp(g, 0.0f, MAX_REFLECTION);
     stale = true;
   }
 
@@ -298,7 +292,7 @@ public:
 
   /** Brightness in [0, 1]: the bell's lowpass, 2 to 256 harmonics */
   void setBrightness(float b){
-    brightness = hold(b, 0.0f, 1.0f);
+    brightness = std::clamp(b, 0.0f, 1.0f);
     stale = true;
   }
 
@@ -307,25 +301,25 @@ public:
    * reflection at rest, slope in [-2, -0.05] the reed's give
    */
   void setReedTable(float offset, float slope){
-    reedOffset = hold(offset, 0.0f, 0.95f);
-    reedSlope = hold(slope, -2.0f, -0.05f);
+    reedOffset = std::clamp(offset, 0.0f, 0.95f);
+    reedSlope = std::clamp(slope, -2.0f, -0.05f);
     stale = true;
   }
 
   /** The jet delay as a fraction of the period, in [0.05, 1] */
   void setJetRatio(float r){
-    jetRatio = hold(r, 0.05f, 1.0f);
+    jetRatio = std::clamp(r, 0.05f, 1.0f);
     stale = true;
   }
 
   /** The jet's aim off the edge, in [-0.9, 0.9]; 0 is symmetric */
   void setJetOffset(float x){
-    jetOffset = hold(x, -0.9f, 0.9f);
+    jetOffset = std::clamp(x, -0.9f, 0.9f);
   }
 
   /** Breath pressure, 0 to 1 (for the reed, REED_FULL of the pressure that brings x to 1) */
   void setPressure(float p){
-    pressure = hold(p, 0.0f, 1e3f);
+    pressure = std::clamp(p, 0.0f, 1e3f);
   }
 
   float getPressure() const {
@@ -334,7 +328,7 @@ public:
 
   /** Breath noise, relative to the pressure, in [0, 1] */
   void setNoise(float n){
-    noiseLevel = hold(n, 0.0f, 1.0f);
+    noiseLevel = std::clamp(n, 0.0f, 1.0f);
   }
 
   void setSeed(uint32_t s){

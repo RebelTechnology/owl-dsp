@@ -286,5 +286,55 @@ public:
       for(int i = 0; i < 4; ++i)
         ParamResponse::destroy(p[i]);
     }
+    {
+      TEST("ParamResponse: hot input at extreme settings, finite and bounded");
+      // ranges up to +-1e30 and extreme finite settings (skews, times, thresholds of +-1e30, 0 and 1e-30) through
+      // every setter, with knob readings and preset values of +-1e30: each value within the range (to rounding),
+      // each crossfade gain within [0, 1]
+      const float E[] = {1e30f, -1e30f, 0, 1e-30f, 1, 0.5f};
+      const float ranges[][2] = {{-1e6f, 1e6f}, {1e30f, -1e30f}, {0, 1e30f}};
+      const ParamMode modes[] = {PARAM_GLIDE, PARAM_CROSSFADE, PARAM_SNAP};
+      bool ok = true;
+      float out[64], ga[64], gb[64];
+      int c = 0;
+      for(ParamMode mode : modes)
+        for(auto& r : ranges){
+          const float bound = 1.0001f * max(fabsf(r[0]), fabsf(r[1]));
+          ParamResponse* p = ParamResponse::create(mode, r[0], r[1], 0.5f, SR);
+          for(int e = 0; e < 36; ++e, ++c){
+            p->setRange(r[0], r[1], E[e % 6]);
+            p->setGlideTime(E[(e / 6 + c) % 6]);
+            p->setFadeTime(E[(e + c) % 6]);
+            p->setHysteresis(E[(e + 1) % 6]);
+            p->setTakeoverThreshold(E[(e + 2) % 6]);
+            p->setCrossfadeLaw((CrossfadeLaw)(e % 3));
+            p->setTakeover(e & 1);
+            for(int b = 0; b < 40; ++b){
+              float x = b % 7 == 0 ? E[b % 6] : randf();
+              if(b % 5 == 0)
+                p->setValue(x);
+              else
+                p->setControl(x);
+              switch(b % 3){
+              case 0: p->process(out, 64); break;
+              case 1: out[0] = p->next(64); out[1] = p->getFrom(); out[2] = p->getTo(); break;
+              default:
+                p->crossfade(ga, gb, 64);
+                ok = ok && boundedSamples(ga, 64, 1.0001f) && boundedSamples(gb, 64, 1.0001f);
+                out[0] = p->getValue();
+                break;
+              }
+              ok = ok && boundedSamples(out, b % 3 == 0 ? 64 : 3, bound);
+            }
+          }
+          ParamResponse::destroy(p);
+        }
+      CHECK(ok);
+      // the longest fade is MAX_FADE_LENGTH samples
+      ParamResponse* p = ParamResponse::create(PARAM_CROSSFADE, 0, 1, 0, SR);
+      p->setFadeTime(1e30f);
+      CHECK_EQUAL(p->getFadeLength(), ParamResponse::MAX_FADE_LENGTH);
+      ParamResponse::destroy(p);
+    }
   }
 };

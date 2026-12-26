@@ -248,7 +248,7 @@ public:
           x[i] = b < (int)(SR / len) ? rng.nextBipolar() : 0;
         bank->process(x, l, r, len);
         for(size_t i = 0; i < len; ++i){
-          finite = finite && l[i] == l[i] && r[i] == r[i];
+          finite = finite && is_finite(l[i]) && is_finite(r[i]);
           top = max(top, (double)max(fabsf(l[i]), fabsf(r[i])));
         }
       }
@@ -593,19 +593,22 @@ public:
       ModalResonatorBank::destroy(bank);
     }
     {
-      TEST("degenerate plates, NaN input and settings");
+      TEST("degenerate plates have no modes; the search ends");
       ModalResonatorBank* bank = ModalResonatorBank::create(SR, 64);
-      // not constants -ffast-math may fold
-      volatile float notANumber = NAN, infinity = INFINITY;
-      const float nan = notANumber, inf = infinity;
-      // each would loop forever: no modes instead
-      for(int k = 0; k < 5; ++k){
+      // not a constant -ffast-math may fold
+      volatile float infinity = INFINITY;
+      const float inf = infinity;
+      // each would loop forever, or past an int: no modes instead
+      for(int k = 0; k < 8; ++k){
         PlateModel p;
         if(k == 0) p.thickness = 0;
         if(k == 1) p.youngs = 0;
         if(k == 2) p.poisson = 2;
         if(k == 3) p.density = -1;
         if(k == 4) p.width = inf;
+        if(k == 5){ p.width = 1e30f; p.height = 1e-30f; } // the orders' range below a float's: (m / lx)^2 is 0
+        if(k == 6) p.minFrequency = 1e30f;
+        if(k == 7) p.maxFrequency = -1e30f;
         CHECK(bank->setPlate(p) == 0);
       }
       // a T60 of 0 at DC is a short decay, not a lossless plate
@@ -616,27 +619,77 @@ public:
       float* y = new float[48000];
       impulse(bank, y, 48000);
       CHECK(peak(y, 47000, 48000) < 1e-6);
-      // one NaN input sample: a dropout, then the bank rings again
-      bank->setModeCount(0);
-      auto finite = [](const float* x, size_t n){
-        for(size_t i = 0; i < n; ++i)
-          if(!fabs_below(x[i], FLT_MAX)) // isfinite() folds to true under -ffast-math
-            return false;
-        return true;
-      };
-      bank->setMode(0, 440, 2, 1, 1, 1);
-      bank->reset();
-      float in[64] = {nan}, L[64], R[64];
-      bank->process(in, L, R, 64);
-      in[0] = 1;
-      bank->process(in, L, R, 64);
-      double pk = peak(L, 0, 64);
-      CHECK(finite(L, 64) && pk > 0.1 && pk < 10);
-      // a NaN frequency is 0 Hz, not NaN state
-      bank->setFrequency(0, nan);
-      bank->process(in, L, R, 64);
-      CHECK(finite(L, 64) && finite(R, 64));
       delete[] y;
+      ModalResonatorBank::destroy(bank);
+    }
+    {
+      TEST("ModalResonatorBank: hot input at extreme settings, finite and bounded");
+      // modes at DC, 20 Hz and the top, lossless (T60 0 and 1e30), the longest and the shortest decays
+      const float freqs[] = {0, 20, 1000, 0.49f * SR, 1e30f, -1e30f};
+      const float t60s[] = {0, 1e30f, 300, 1e-30f, -1e30f};
+      const size_t modes = 30;
+      ModalResonatorBank* bank = ModalResonatorBank::create(SR, modes);
+      for(size_t k = 0; k < modes; ++k)
+        bank->setMode(k, freqs[k % 6], t60s[k / 6], 1, 1, -1);
+      bank->reset();
+      const size_t len = 64, n = 3 * (size_t)SR;
+      float x[len], l[len], r[len];
+      bool ok = true;
+      for(size_t i = 0; i < n; i += len){
+        for(size_t j = 0; j < len; ++j)
+          x[j] = i < n / 2 ? hotSample(1e6f) : 1e6f; // noise, then DC
+        bank->process(x, l, r, len);
+        // a lossless mode grows at most linearly: by 1e6 times its output gain 1 / cos(theta / 2) (at most 32
+        // here) a sample, 30 modes over 3 s, under 1.4e14
+        ok = ok && boundedSamples(l, len, 1.4e14f) && boundedSamples(r, len, 1.4e14f);
+      }
+      CHECK(ok);
+      // each setter at extreme finite values, the rest nominal, under full-scale noise
+      const float extremes[] = {1e30f, -1e30f, 0, 1e-30f};
+      for(int which = 0; which < 4; ++which){
+        for(float v : extremes){
+          bank->setModeCount(0);
+          bank->setMode(0, 440, 2, 1, 1, 1);
+          bank->setMode(1, 3000, 0.5f, 1, 1, 1);
+          if(which == 0) bank->setFrequency(0, v);
+          if(which == 1) bank->setT60(0, v);
+          if(which == 2) bank->setInputGain(0, v);
+          if(which == 3) bank->setOutputGains(0, v, v);
+          bank->reset();
+          bool finite = true;
+          for(size_t i = 0; i < SR / 2; i += len){
+            for(size_t j = 0; j < len; ++j)
+              x[j] = hotSample(1);
+            bank->process(x, l, r, len);
+            finite = finite && finiteSamples(l, len) && finiteSamples(r, len);
+          }
+          CHECK(finite);
+          if(!finite)
+            debugMessage("extreme setter: which, value", (float)which, v);
+        }
+      }
+      // each plate field at extreme finite values
+      for(int field = 0; field < 17; ++field){
+        for(float v : extremes){
+          PlateModel p;
+          float* f[] = {&p.width, &p.height, &p.thickness, &p.youngs, &p.density, &p.poisson, &p.t60Low,
+                        &p.t60High, &p.highFrequency, &p.inputX, &p.inputY, &p.leftX, &p.leftY, &p.rightX,
+                        &p.minFrequency, &p.maxFrequency, &p.gain};
+          *f[field] = v;
+          bank->setPlate(p);
+          bank->reset();
+          bool finite = true;
+          for(size_t i = 0; i < SR / 8; i += len){
+            for(size_t j = 0; j < len; ++j)
+              x[j] = hotSample(1);
+            bank->process(x, l, r, len);
+            finite = finite && finiteSamples(l, len) && finiteSamples(r, len);
+          }
+          CHECK(finite);
+          if(!finite)
+            debugMessage("extreme plate: field, value, modes", (float)field, v, (float)bank->getModeCount());
+        }
+      }
       ModalResonatorBank::destroy(bank);
     }
   }

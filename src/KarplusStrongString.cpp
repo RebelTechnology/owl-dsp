@@ -98,7 +98,7 @@ void KarplusStrongString::updateLoop(){
   for(int pass = 0; pass < 2; ++pass){
     filterDelay = phaseDelayTwoPoint(S, wt) + phaseDelayOnePole(bp, wt);
     float rest = 2 * (float)M_PI / wt - filterDelay;
-    int32_t M = std::max((int32_t)floorf(rest - 0.5f), (int32_t)1);
+    int32_t M = samples(rest - 0.5f, 1, (int32_t)maxPeriod);
     float D = rest - M;
     eta = sinf(0.5f * wt * (1 - D)) / sinf(0.5f * wt * (1 + D));
     this->loopDelay = M;
@@ -182,16 +182,7 @@ void KarplusStrongString::resetSpread(int32_t spread, int32_t tickSpread){
   held = false;
 }
 
-void KarplusStrongString::guard(float* out, size_t len){
-  if(!fabs_below(fabsf(b1) + fabsf(s1) + fabsf(dcy1), STATE_LIMIT)){
-    reset();
-    memset(out, 0, len * sizeof(float));
-  }
-}
-
 void KarplusStrongString::process(const float* in, float* out, size_t len){
-  float* const out0 = out;
-  const size_t len0 = len;
   refresh();
   held = false;
   const int32_t n0 = (int32_t)std::min(len, (size_t)0x40000000);
@@ -255,7 +246,6 @@ void KarplusStrongString::process(const float* in, float* out, size_t len){
   this->dcy1 = dcy1;
   if(resting)
     restWrote(n0, comb);
-  guard(out0, len0);
 }
 
 KarplusStrongString* KarplusStrongString::create(float sr, float minFrequency){

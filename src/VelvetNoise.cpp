@@ -31,7 +31,7 @@ void VelvetNoise::beginDraw(uint32_t* k, float* g, uint8_t* sl){
   drawSpan = std::max(drawTd - 1.0f, 0.0f);
   drawEnd = length * sr;
   drawCount = std::min((size_t)(drawEnd / drawTd), capacity);
-  drawDecay = std::isfinite(t60) ? -6.907755279f / (t60 * sr) : 0.0f; // ln(10^-3)
+  drawDecay = is_finite(t60) ? -6.907755279f / (t60 * sr) : 0.0f; // ln(10^-3)
   drawNormalised = normalised;
   for(size_t c = 0; c < outputs; ++c){
     rng[c].setSeed(seed + (uint32_t)c * 0x9e3779b9u);

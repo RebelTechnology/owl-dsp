@@ -565,5 +565,58 @@ public:
       f.setDrive(1.0f);
     }
     BuchlaWavefolder::destroy(fp);
+    {
+      TEST("BuchlaWavefolder: hot input at extreme settings, finite and bounded");
+      // past the last fold the circuit's map is linear (slope SLOPE, -1.67 V/V), so the output follows the
+      // input's level: within 4 MAX_VOLTS (the gain 0.2 times the slope, with the halfbands' overshoot and ADAA's
+      // means far inside that) for input up to +-1e6 at drives up to MAX_DRIVE
+      float in[64], out[64];
+      for(int mode = 0; mode < 6; ++mode){
+        for(float d : {1.0f, 100.0f, BuchlaWavefolder::MAX_DRIVE}){
+          BuchlaWavefolder g(48000.0f);
+          g.setOversample(mode < 3 ? 1 : 2);
+          g.setAntialiasing(mode % 3);
+          g.setOrder(mode % 3 == 2 ? 2 : 1);
+          g.setTone(d == 1.0f);
+          g.setDrive(d);
+          // the longest run at the most expensive setting
+          int blocks = mode == 5 && d == 100.0f ? 2 * 48000 / 64 : 48000 / 4 / 64;
+          bool bounded = true;
+          for(int b = 0; b < blocks; ++b){
+            for(int i = 0; i < 64; ++i)
+              in[i] = (b & 8) ? (i & 32 ? 1e6f : -1e6f) : hotSample(b & 4 ? 1e6f : 1e3f);
+            g.process(in, out, 64);
+            bounded = bounded && boundedSamples(out, 64, 4 * BuchlaWavefolder::MAX_VOLTS);
+          }
+          CHECK(bounded);
+        }
+      }
+      // extreme finite drives, held to MAX_DRIVE, in blocks, per sample and per sample in the block call
+      float drive[64];
+      for(float v : {1e30f, -1e30f, 0.0f, 1e-30f}){
+        for(int over = 1; over <= 2; ++over){
+          BuchlaWavefolder g(48000.0f);
+          g.setOversample(over);
+          g.setDrive(v);
+          bool finite = true;
+          for(int b = 0; b < 30; ++b){
+            for(int i = 0; i < 64; ++i){
+              in[i] = hotSample(1e6f);
+              drive[i] = g.getDrive();
+            }
+            if(b < 10){
+              g.process(in, out, 64);
+            }else if(b < 20){
+              for(int i = 0; i < 64; ++i)
+                out[i] = g.process(in[i]);
+            }else{
+              g.process(in, out, drive, 64);
+            }
+            finite = finite && boundedSamples(out, 64, 4 * BuchlaWavefolder::MAX_VOLTS);
+          }
+          CHECK(finite);
+        }
+      }
+    }
   }
 };

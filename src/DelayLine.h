@@ -41,6 +41,11 @@
  * fraction.
  */
 struct DelayTime {
+  /** The longest delay a DelayTime holds, +-2^28 samples (98 minutes at 48 kHz), so that its integer part, and the
+   * difference of two, fit in an int32_t. The constructors take a delay and a fraction within it, as they run a
+   * sample at a time; held() holds any float to it, NaN too, for a delay that comes from a setting. A DelayLine
+   * read wraps its index with the line's mask, so even a DelayTime made from NaN reads within the line. */
+  static constexpr float MAX_SAMPLES = 268435456.0f;
   int32_t samples;
   float fraction;
   DelayTime(): samples(0), fraction(0) {}
@@ -52,6 +57,11 @@ struct DelayTime {
   }
   DelayTime(int32_t samples, float fraction): samples(samples), fraction(fraction) {
     normalise();
+  }
+  /** delay held to +-MAX_SAMPLES, NaN to an end (on the bits: under -ffast-math a float compare can let NaN
+   * through) */
+  static DelayTime held(float delay){
+    return DelayTime(fabs_below(delay, MAX_SAMPLES) ? delay : delay > 0 ? MAX_SAMPLES : -MAX_SAMPLES);
   }
   float toFloat() const {
     return samples + fraction;

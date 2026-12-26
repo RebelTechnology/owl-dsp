@@ -210,6 +210,9 @@ private:
     fc = fc < MIN_CUTOFF ? MIN_CUTOFF : (fc > MAX_CUTOFF * sr ? MAX_CUTOFF * sr : fc);
     float wc = tanf(M_PI * fc / rate);
     float t = gh / (gh + wc) * (TABLE_SIZE - 1);
+    // within [0, TABLE_SIZE - 1] for any finite cutoff; a NaN one must not become an index (fabs_below() tests the
+    // bits, so it holds under -ffast-math)
+    t = fabs_below(t, TABLE_SIZE) ? t : 0.0f;
     int i = (int)t;
     if(i > TABLE_SIZE - 2)
       i = TABLE_SIZE - 2;

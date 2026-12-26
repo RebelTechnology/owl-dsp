@@ -33,6 +33,18 @@ public:
       debugMessage("threshold / errors %:", threshold, 100.0f*errs/tests);
       debugMessage("max error %:", maxPerc);
     }
+    {
+      TEST("FastExp at the ends of its range");
+      // correct while the result is a normal float: x log2(e) within -126 to 128 (owlmath.h). As ratios: under
+      // -ffast-math a denormal (1% of the smallest results) can be flushed to 0
+      const float xs[] = {-87.3f, -87.0f, -80.0f, 80.0f, 88.0f, 88.7f};
+      for(float x : xs){
+        float y = fast_expf(opaque(x));
+        CHECK(is_finite(y) && fabsf(y / expf(x) - 1) < 0.01f);
+      }
+      CHECK(fabsf(fast_powf(2.0f, opaque(-125.5f)) / exp2f(-125.5f) - 1) < 0.01f);
+      CHECK(fabsf(fast_powf(2.0f, opaque(127.5f)) / exp2f(127.5f) - 1) < 0.01f);
+    }
   }
 };
 

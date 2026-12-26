@@ -821,5 +821,40 @@ public:
       }
       BBDLine::destroy(b);
     }
+    {
+      TEST("BBDLine: hot input at extreme settings, finite and bounded");
+      // +-1e6 in, X. The compressor's gain is at most 1 / COMPANDER_FLOOR (100 X into the line), the line and its
+      // filters gain a little (overshoot), and the expander multiplies by its envelope over the reference: within
+      // (200 X)^2 / MIN_COMPANDER_REF, 4e19
+      BBDLine* b = BBDLine::create(SR, 4096);
+      const float x[] = {0, 1e-30f, 1e30f, -1e30f, 1, 20000, -5, 0.01f};
+      float in[64], out[64];
+      bool ok = true;
+      for(int k = 0; k < 150; ++k){ // 2 s, new settings every 10 blocks
+        b->setCompander(k & 1);
+        b->setCouplings(k & 2);
+        b->setFixedFilters(k & 4);
+        if(k & 8)
+          b->setClock(x[k % 8]);
+        else
+          b->setDelay(x[k % 8]);
+        b->setTracking(x[(k + 1) % 8], x[(k + 2) % 8]);
+        b->setFixedFilterScale(x[(k + 3) % 8]);
+        b->setCompanderTime(x[(k + 4) % 8]);
+        b->setCompanderReference(x[(k + 5) % 8]);
+        b->setNoise(x[(k + 6) % 8]);
+        b->setLeak(x[(k + 7) % 8]);
+        b->setStages(k % 3 == 0 ? 0 : k % 3 == 1 ? 1000 : 1u << 30);
+        for(int n = 0; n < 10; ++n){
+          for(int i = 0; i < 64; ++i)
+            in[i] = hotSample(1e6f);
+          FloatArray fin(in, 64), fout(out, 64);
+          b->process(fin, fout);
+          ok = ok && boundedSamples(out, 64, 4e19f);
+        }
+      }
+      CHECK(ok);
+      BBDLine::destroy(b);
+    }
   }
 };

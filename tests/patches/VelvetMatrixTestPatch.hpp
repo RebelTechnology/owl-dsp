@@ -425,6 +425,56 @@ public:
     delete[] c;
   }
 
+  // secs of noise at +-level through v, then as long of silence: every sample finite and below limit
+  template<size_t M>
+  static bool hotMatrix(VelvetMatrix<M>* v, float level, float secs, float limit){
+    float buf[M][32];
+    float* x[M];
+    for(size_t c = 0; c < M; ++c)
+      x[c] = buf[c];
+    bool ok = true;
+    for(size_t n = 0; n < 2 * secs * SR; n += 32){
+      for(size_t c = 0; c < M; ++c)
+        for(size_t i = 0; i < 32; ++i)
+          buf[c][i] = n < secs * SR ? hotSample(level) : 0.0f;
+      v->process(x, 32);
+      for(size_t c = 0; c < M; ++c)
+        ok = ok && boundedSamples(buf[c], 32, limit);
+    }
+    return ok;
+  }
+
+  void testHot(){
+    TEST("VelvetMatrix: hot input at extreme settings, finite and bounded");
+    // orthogonal: a frame's energy is kept, so no channel passes sqrt(M) times the input's peak
+    bool ok = true;
+    for(size_t stages : {(size_t)1, (size_t)3}){
+      for(float density : {1e-30f, 1e-3f, 1.0f, 1e30f, -1e30f, 0.0f}){
+        if(stages == 3 && density < 0.01f)
+          continue; // stage delays of millions of samples
+        VelvetMatrix<8>* v = VelvetMatrix<8>::create(stages, density, 3);
+        ok = ok && hotMatrix(v, 1e6f, 0.25f, 1e6f * sqrtf(8) * 1.001f);
+        VelvetMatrix<8>::destroy(v);
+      }
+    }
+    // in a frozen FDN, as its loop's matrix
+    float t60[T60Filter::BANDS];
+    for(size_t k = 0; k < T60Filter::BANDS; ++k)
+      t60[k] = infinity();
+    FDN<8>* f = FDN<8>::create(SR, t60);
+    f->setVelvetMatrix(1, 1e-3f);
+    float x[64], l[64], r[64];
+    for(size_t n = 0; n < SR / 2; n += 64){
+      for(size_t i = 0; i < 64; ++i)
+        x[i] = n < SR / 4 ? hotSample(1e6f) : 0.0f;
+      f->process(x, l, r, 64);
+      // as FDNTestTools::HOT_LIMIT: a lossless loop sums the input's energy, the corrector adds at most 60 dB
+      ok = ok && boundedSamples(l, 64, 1e12f) && boundedSamples(r, 64, 1e12f);
+    }
+    FDN<8>::destroy(f);
+    CHECK(ok);
+  }
+
   VelvetMatrixTestPatch(){
     {
       TEST("velvet matrix: pulses, paraunitary, blocks");
@@ -471,5 +521,6 @@ public:
       testOff<8>();
       testOff<16>();
     }
+    testHot();
   }
 };
